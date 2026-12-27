@@ -71,18 +71,20 @@ function fakes(city: string): Providers {
   const site: Record<string, string> = {
     "https://alpha.example/": "Alpha Test GmbH. Wir sind 320 Mitarbeiter in Teststadt. Essenszuschuss für alle. ",
     "https://alpha.example/impressum": `Alpha Test GmbH, Weg 1, 90000 ${city}. Personalleitung: Erika Muster. `,
+    "https://alpha.example/karriere": "Alpha Test GmbH sucht: Office Manager (m/w/d). Ansprechpartner HR: Erika Muster. ",
+    "https://www.kununu.com/de/alpha": "Alpha Test GmbH hat eine eigene Kantine. ",
     "https://beta.example/": `Beta Test GmbH, Weg 2, 90001 ${city}. Wir sind 12 Mitarbeiter. `,
   };
   const news = { url: "https://news.example/alpha", title: "Alpha Test GmbH zieht um", snippet: "Alpha Test GmbH bezieht im Januar 2026 ein neues Büro." };
   return {
-    jobs: { jobs: async ({ role }) => ({ total: role ? 1 : 14, url: "https://jobs.example/s", ads: role === "Office Manager" ? [{ employer: "Alpha Test GmbH", title: "Office Manager (m/w/d)", url: "https://jobs.example/1", date: new Date().toISOString().slice(0, 10), place: city }] : [] }) },
-    pages: { read: async (url) => (site[url] ? { url, text: site[url].repeat(2), links: url === "https://alpha.example/" ? [{ url: "https://alpha.example/impressum", text: "Impressum" }] : [] } : null) },
+    pages: { read: async (url) => (assert.ok(!url.includes("kununu"), "a blocked site is never read"), site[url] ? { url, text: site[url].repeat(2), links: url === "https://alpha.example/" ? [{ url: "https://alpha.example/impressum", text: "Impressum" }, { url: "https://alpha.example/karriere", text: "Karriere" }] : [] } : null) },
     search: { search: async (q) => ({ costUsd: 0, model: "fake", value: /umzug/i.test(q) && q.startsWith("Alpha") ? [news]
-      : ["alpha", "beta"].filter((n) => !/^(alpha|beta) test/i.test(q) || q.toLowerCase().startsWith(n)).map((n) => ({ url: `https://${n}.example/`, title: `${n} Test GmbH`, snippet: "" })) }) },
+      : ["alpha", "beta"].filter((n) => !/^(alpha|beta) test/i.test(q) || q.toLowerCase().startsWith(n)).map((n) => ({ url: `https://${n}.example/`, title: `${n} Test GmbH`, snippet: "" })).concat({ url: "https://www.kununu.com/de/alpha", title: "Alpha Test GmbH", snippet: "eigene Kantine" }) }) },
     text: { complete: async (messages, schema) => {
       const keys = Object.keys((schema as any).properties), content = messages[1].content, alpha = messages[0].content.includes('"Alpha');
       const answer = messages[0].content.startsWith("Sort") ? { companies: [] } : keys[0] === "companies" ? { companies: [{ name: "Alpha Test GmbH", source: 0 }, { name: "Beta Test GmbH", source: 1 }, { name: "Erfunden AG", source: 0 }] }
-        : keys[0] === "verdicts" ? { verdicts: [{ number: 0, reason: "", proven: true }] }
+        : keys[0] === "verdicts" ? { verdicts: [0, 1, 2].map((number) => ({ number, reason: "", proven: true })) }
+        : keys[0] === "openings" ? { openings: [{ title: "Office Manager (m/w/d)", source: 0 }, { title: "Facility Manager", source: 0 }] }
         : keys[0] === "source" ? { source: 0 }
         : keys[0] === "signals" ? { site_headcount: null, signals: [
             { type: "office_move", title: "Moves to a new office", date: "2026-01-01", source: (content.match(/<source /g) ?? []).length - 1, quote: "bezieht im Januar 2026 ein neues Büro" },
@@ -108,7 +110,7 @@ test("a new city runs from its campaign row alone, and unsupported claims are dr
   };
 
   const broken = await startRun(sql, key);
-  await assert.rejects(step(sql, broken, () => ({ ...fakes(city), jobs: { jobs: async () => { throw new ProviderError("down"); } } })));
+  await assert.rejects(step(sql, broken, () => ({ ...fakes(city), search: { search: async () => { throw new ProviderError("down"); } } })));
   const run = await go();
   assert.equal(run, broken, "a run goes on after a service was down");
 
@@ -117,7 +119,8 @@ test("a new city runs from its campaign row alone, and unsupported claims are dr
   const [lead] = leads;
   assert.equal(lead.facts.headcount_onsite.value, 320);
   assert.equal(lead.facts.has_canteen.value, null, "a canteen without proof stays unknown");
-  assert.deepEqual(lead.signals.map((s: any) => s.type).sort(), ["headcount_growth", "hiring_office_hr", "office_move"]);
+  assert.deepEqual(lead.signals.map((s: any) => s.type).sort(), ["hiring_office_hr", "office_move"]);
+  assert.equal(lead.signals.find((s: any) => s.type === "hiring_office_hr").source_url, "https://alpha.example/karriere");
   const contacts = await sql`select full_name from core.contact where company_id = ${lead.company_id}`;
   assert.deepEqual(contacts.map((c) => c.full_name), ["Erika Muster"]);
   const turnedDown = await sql`select name, reason from b1_leads.candidate c join core.campaign k on k.id = c.campaign_id where k.key = ${key} and status = 'rejected'`;

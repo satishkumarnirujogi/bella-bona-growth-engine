@@ -1,6 +1,6 @@
 // The lead engine. One run = many short steps; core.run.cursor and b1_leads.candidate say what is left,
 // so a run survives time limits and crashes, and any caller (page, schedule, command line) can continue it.
-import type { Sql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import { companyKey, domainOf, excerpt, findAddress, names, numbersIn, quoted, squash, type Page } from "./evidence";
 import { ProviderError, type JobAd, type Providers } from "./providers";
 import { score, vague, type Icp, type Weights } from "./scoring";
@@ -9,11 +9,12 @@ type Campaign = { id: string; key: string; city: string; country: string; langua
 type Term = { kind: string; template: string; signal_type: string | null };
 type Vocab = { kind: string; key: string; label: string; config: Record<string, any> };
 type Ad = JobAd & { type: string };
-type Candidate = { id: string; name: string; domain: string | null; job_ads: Ad[]; found_at: string | null };
+type Candidate = { id: string; name: string; domain: string | null; job_ads: Ad[]; found_at: string | null; article: string | null };
 type Task = { kind: "web" | "job"; query: string; signalType: string | null };
 type Cursor = { tasks: Task[]; next: number; maxCompanies: number; targetLeads: number };
 type Source = { url: string; text: string; own: boolean };
-type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[] };
+type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[] };
+type Pick = (setting: any, country: string) => Providers;
 export type Progress = { runId: string; done: boolean; phase: string; message: string };
 
 const PARALLEL = 4;
@@ -51,7 +52,7 @@ export async function startRun(sql: Sql, key: string): Promise<string> {
     const industries = t.template.includes("{industry}") ? icp.industries : [""];
     const towns: string[] = t.template.includes("{town}") ? campaign.config.nearby_towns ?? [] : [""];
     return industries.flatMap((industry) => towns.map((town) => ({
-      kind: t.kind as Task["kind"], query: fill(t.template, { city: campaign.city, industry, town }), signalType: t.signal_type,
+      kind: t.kind as Task["kind"], query: fill(t.template, { city: campaign.city, industry, town, year: today().slice(0, 4) }), signalType: t.signal_type,
     })));
   });
   const cursor: Cursor = {
@@ -65,23 +66,27 @@ export async function startRun(sql: Sql, key: string): Promise<string> {
   return run.id;
 }
 
-/** Does a small piece of work. Call it until `done`. */
-export async function step(sql: Sql, runId: string, pick: (setting: any, country: string) => Providers): Promise<Progress> {
-  const [run] = await sql`select r.status, r.cursor, c.key from core.run r join core.campaign c on c.id = r.campaign_id
-    where r.id = ${runId} and r.build = 'b1_leads'`;
-  if (!run) throw new Error("No such run");
-  if (run.status !== "running") return { runId, done: true, phase: run.status, message: `Run is ${run.status}` };
-
-  const campaign = await loadCampaign(sql, run.key);
-  const ctx: Context = {
-    sql, run: runId, campaign,
+async function context(sql: Sql, run: string, campaign: Campaign, pick: Pick): Promise<Context> {
+  return {
+    sql, run, campaign,
     use: pick(await setting(sql, campaign.id, "providers"), campaign.country),
     icp: await setting<Icp>(sql, campaign.id, "icp"),
     weights: await setting<Weights>(sql, campaign.id, "scoring"),
     vocab: await sql<Vocab[]>`select kind, key, label, config from core.vocab where active`,
     terms: await readTerms(sql, campaign.language),
     area: [campaign.city, ...(campaign.config.nearby_towns ?? [])],
+    blocked: (await sql`select host from b1_leads.blocked_site`).map((b) => b.host),
   };
+}
+
+/** Does a small piece of work. Call it until `done`. */
+export async function step(sql: Sql, runId: string, pick: Pick): Promise<Progress> {
+  const [run] = await sql`select r.status, r.cursor, c.key from core.run r join core.campaign c on c.id = r.campaign_id
+    where r.id = ${runId} and r.build = 'b1_leads'`;
+  if (!run) throw new Error("No such run");
+  if (run.status !== "running") return { runId, done: true, phase: run.status, message: `Run is ${run.status}` };
+
+  const ctx = await context(sql, runId, await loadCampaign(sql, run.key), pick);
   try {
     return (await discoverStep(ctx, run.cursor)) ?? (await sortStep(ctx)) ?? (await enrichStep(ctx, run.cursor)) ?? (await finish(ctx));
   } catch (error) {
@@ -97,9 +102,22 @@ async function count(ctx: Context, stats: Record<string, number>, costUsd = 0) {
       from jsonb_each_text(${ctx.sql.json({ calls: 0, ...stats })}) e) where id = ${ctx.run}`;
 }
 
-async function search(ctx: Context, query: string, limit = 10) {
-  const [hit] = await ctx.sql`select raw from b1_leads.search_hit where run_id = ${ctx.run} and url = ${"search:" + query}`;
-  if (hit) return hit.raw as { url: string; title: string; snippet: string }[];
+/** Sites whose terms rule out automated use: neither read nor quoted. */
+const isBlocked = (ctx: Context, url: string) => {
+  const host = domainOf(url) ?? "";
+  return ctx.blocked.some((b) => host === b || host.endsWith(`.${b}`));
+};
+
+type Hit = { url: string; title: string; snippet: string };
+async function search(ctx: Context, query: string, limit = 10): Promise<Hit[]> {
+  return (await searchRaw(ctx, query, limit)).filter((h) => !isBlocked(ctx, h.url));
+}
+
+/** The same search within a week is answered from the last run, which saves credits. */
+async function searchRaw(ctx: Context, query: string, limit: number): Promise<Hit[]> {
+  const [hit] = await ctx.sql`select h.raw from b1_leads.search_hit h join core.run r on r.id = h.run_id
+    where h.url = ${"search:" + query} and (h.run_id = ${ctx.run} or r.started_at > now() - interval '7 days') order by r.started_at desc limit 1`;
+  if (hit) return hit.raw as Hit[];
   const { value, costUsd } = await ctx.use.search.search(query, limit);
   await ctx.sql`insert into b1_leads.search_hit (run_id, query, url, raw)
     values (${ctx.run}, ${query}, ${"search:" + query}, ${ctx.sql.json(value)}) on conflict do nothing`;
@@ -108,6 +126,7 @@ async function search(ctx: Context, query: string, limit = 10) {
 }
 
 async function read(ctx: Context, url: string): Promise<Page | null> {
+  if (isBlocked(ctx, url)) return null;
   const [hit] = await ctx.sql`select body from b1_leads.page_cache where url = ${url} and fetched_at > now() - interval '7 days'`;
   if (hit) return hit.body ? JSON.parse(hit.body) : null;
   const page = await ctx.use.pages.read(url).catch((error) => {
@@ -153,16 +172,17 @@ async function discoverStep(ctx: Context, cursor: Cursor): Promise<Progress | nu
   return { runId: ctx.run, done: false, phase: "find", message: `Searched ${cursor.next + 1} of ${cursor.tasks.length}: ${task.query}` };
 }
 
-async function addCandidate(ctx: Context, name: string, foundAt: string, ads: Ad[] = []) {
+async function addCandidate(ctx: Context, name: string, foundAt: string, ads: Ad[] = [], article: string | null = null) {
   const key = companyKey(name);
   if (key.length < 2) return;
-  await ctx.sql`insert into b1_leads.candidate as c (campaign_id, key, name, found_at, job_ads)
-    values (${ctx.campaign.id}, ${key}, ${name.trim().slice(0, 200)}, ${foundAt}, ${ctx.sql.json(ads)})
-    on conflict (campaign_id, key) do update set mentions = c.mentions + 1, job_ads = (
+  await ctx.sql`insert into b1_leads.candidate as c (campaign_id, key, name, found_at, job_ads, article)
+    values (${ctx.campaign.id}, ${key}, ${name.trim().slice(0, 200)}, ${foundAt}, ${ctx.sql.json(ads)}, ${article})
+    on conflict (campaign_id, key) do update set mentions = c.mentions + 1, article = coalesce(excluded.article, c.article), job_ads = (
       select coalesce(jsonb_agg(distinct a), '[]') from jsonb_array_elements(c.job_ads || excluded.job_ads) a)`;
 }
 
 async function discoverFromJobs(ctx: Context, task: Task) {
+  if (!ctx.use.jobs) return;
   const found = await ctx.use.jobs.jobs({ role: task.query, city: ctx.campaign.city, radiusKm: ctx.campaign.config.radius_km ?? 25 });
   await count(ctx, { job_searches: 1 });
   // The board also returns loose matches; keep ads whose title really names the role.
@@ -181,15 +201,16 @@ async function discoverFromWeb(ctx: Context, task: Task) {
   const pages = await Promise.all(hits.slice(0, 5).map((h) => read(ctx, h.url)));
   const sources = hits.map((h, i) => ({ url: h.url, text: `${h.title}\n${h.snippet}\n${pages[i]?.text.slice(0, 15_000) ?? ""}` }));
   if (!sources.length) return;
+  const news = ctx.vocab.find((v) => v.kind === "signal_type" && v.key === task.signalType);
   const { companies } = await ask<{ companies: { name: string; source: number }[] }>(ctx,
-    `List every private company named in the sources that has an office or site in or around ${ctx.area.join(", ")} and could employ 50 or more people.
+    `${news ? `Only companies that a source reports this about: ${news.label}. For a lease or a building that is the tenant or user, never the landlord, broker or developer.\n` : ""}List every private company named in the sources that has an office or site in or around ${ctx.area.join(", ")} and could employ 50 or more people.
 Leave out public authorities, schools, universities, hospitals, clubs, restaurants, caterers, shops, staffing agencies, job portals and media reporting about others.
 Write each name exactly as the source does. "source" is the number of the source.`,
     sources.map((s, i) => `<source number="${i}" url="${s.url}">\n${s.text}\n</source>`).join("\n"),
     object({ companies: list({ name: str, source: int }) }));
   for (const c of companies) {
     const source = sources[c.source];
-    if (source && quoted(c.name, source.text)) await addCandidate(ctx, c.name, source.url);
+    if (source && quoted(c.name, source.text)) await addCandidate(ctx, c.name, source.url, [], news ? source.url : null);
   }
 }
 
@@ -222,13 +243,13 @@ async function enrichStep(ctx: Context, cursor: Cursor): Promise<Progress | null
       count(*) filter (where status = 'qualified')::int as qualified from b1_leads.candidate where campaign_id = ${campaign.id}`;
   const room = Math.min(PARALLEL, cursor.maxCompanies - seen);
   if (room <= 0 || qualified >= cursor.targetLeads) return null;
-  // Likely fits first, then companies with a matching job ad, then those named most often.
+  // Likely fits first, then companies in the news or with a matching job ad, then those named most often.
   const batch = await sql<Candidate[]>`
     update b1_leads.candidate set status = 'working', run_id = ${ctx.run}, updated_at = now() where id in (
       select id from b1_leads.candidate where campaign_id = ${campaign.id}
          and (status = 'new' or (status = 'working' and updated_at < now() - interval '5 minutes'))
-       order by priority nulls last, jsonb_array_length(job_ads) > 0 desc, mentions desc, key limit ${room} for update skip locked)
-    returning id, name, domain, job_ads, found_at`;
+       order by priority nulls last, article is not null desc, jsonb_array_length(job_ads) > 0 desc, mentions desc, key limit ${room} for update skip locked)
+    returning id, name, domain, job_ads, found_at, article`;
   if (!batch.length) {
     const [{ working }] = await sql`select count(*)::int as working from b1_leads.candidate where campaign_id = ${campaign.id} and status = 'working'`;
     return working ? { runId: ctx.run, done: false, phase: "check", message: "Waiting for the last companies" } : null;
@@ -398,11 +419,13 @@ Report only what a source states. Every "quote" must be copied word for word fro
   // Buying signals: job ads, how many jobs are open, benefits, and news.
   const signals: { type: string; title: string; url: string; date: string; data: object }[] =
     c.job_ads.map((ad) => ({ type: ad.type, title: `Job ad: ${ad.title}`, url: ad.url, date: ad.date, data: { place: ad.place } }));
-  const open = await ctx.use.jobs.jobs({ employer: c.job_ads[0]?.employer ?? c.name, city: campaign.city, radiusKm: campaign.config.radius_km ?? 25 }).catch(() => null);
+  const open = await ctx.use.jobs?.jobs({ employer: c.job_ads[0]?.employer ?? c.name, city: campaign.city, radiusKm: campaign.config.radius_km ?? 25 }).catch(() => null);
   if (open && open.total >= 10 && ctx.vocab.some((v) => v.kind === "signal_type" && v.key === "headcount_growth"))
     signals.push({ type: "headcount_growth", title: `${open.total} open jobs in the area`, url: open.url, date: today(), data: { open_jobs: open.total } });
   const benefit = proven(found.benefits);
-  const { claims, staff } = await newsSignals(ctx, c.name, await searchAll("news"), sources, isOwn);
+  // The article that named the company comes first: it may be the proof.
+  const news = [...(c.article ? [{ url: c.article, title: "", snippet: "" }] : []), ...(await searchAll("news")).filter((h) => h.url !== c.article)];
+  const { claims, staff } = await newsSignals(ctx, c.name, news, sources, isOwn);
   if (!site && staff) {
     // News often gives the number for this site when the company's own pages do not.
     if (staff.number < icp.headcount_min) return `Too small: ${staff.number} people on site`;
@@ -410,6 +433,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
       { key: "headcount_onsite", value: staff.number, confidence: 0.7, url: staff.url, note: staff.quote });
   }
   if (benefit) claims.push({ type: "new_benefits", title: `Offers staff: ${benefit.title}`, url: benefit.url, date: today(), data: { quote: benefit.quote, undated: false } });
+  claims.push(...(await hiringClaims(ctx, c.name, domain, [...unique.values()])));
   signals.push(...(await reviewSignals(ctx, c.name, claims)));
 
   // One decision-maker: the person closest to the lunch decision.
@@ -430,9 +454,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
         where not exists (select 1 from core.fact where company_id = ${company} and key = ${f.key}
           and value is not distinct from ${value}::jsonb and source_url is not distinct from ${f.url ?? null})`;
     }
-    for (const s of signals)
-      await tx`insert into core.signal (company_id, type, title, source_url, observed_at, data)
-        values (${company}, ${s.type}, ${s.title.slice(0, 300)}, ${s.url}, ${s.date}, ${tx.json(s.data as any)}) on conflict do nothing`;
+    await saveSignals(tx, company, signals);
     if (person)
       await tx`insert into core.contact (company_id, full_name, role_title, persona, is_decision_maker, source_kind, source_url)
         select ${company}, ${person.name}, ${person.role}, ${person.persona}, true, 'public_page', ${person.url}
@@ -440,6 +462,66 @@ Report only what a source states. Every "quote" must be copied word for word fro
     await tx`select core.ensure_lead(${campaign.id}, ${company}, ${tx.json({ channel: "lead_engine", run_id: ctx.run, found_at: c.found_at })})`;
   });
   return null;
+}
+
+const saveSignals = async (sql: Sql | TransactionSql, company: string, signals: { type: string; title: string; url: string; date: string; data: object }[]) => {
+  for (const s of signals)
+    await sql`insert into core.signal (company_id, type, title, source_url, observed_at, data)
+      values (${company}, ${s.type}, ${s.title.slice(0, 300)}, ${s.url}, ${s.date}, ${sql.json(s.data as any)}) on conflict do nothing`;
+};
+
+// Hosts that run a company's own career portal for it.
+const PORTALS = /(^|\.)(personio\.(de|com)|softgarden\.(io|de)|recruitee\.com|concludis\.de|rexx-systems\.com|dvinci-hr\.com|dvinci-easy\.com)$/;
+const JOB_LINK = /stellen(angebot|markt|anzeige|portal|börse|boerse)|offene[- ]stellen|job(s|portal|boerse|börse|angebot)\b|vacanc|open-positions|karriere|career/i;
+
+/** Current openings for office, HR and facility roles on the company's own career pages. */
+async function hiringClaims(ctx: Context, company: string, domain: string, pages: Page[]): Promise<Claim[]> {
+  const own = (url: string) => { const host = domainOf(url) ?? ""; return host === domain || host.endsWith(`.${domain}`) || PORTALS.test(host); };
+  const seen = new Map(pages.map((p) => [p.url.replace(/\/$/, ""), p]));
+  // Two steps down: home page to career page to list of openings.
+  for (let depth = 0; depth < 2; depth++) {
+    const links = [...seen.values()].flatMap((p) => p.links).map((l) => ({ ...l, url: l.url.replace(/#.*$/, "") }))
+      .filter((l) => own(l.url) && JOB_LINK.test(`${l.url} ${l.text}`) && !/\.(pdf|jpe?g|png|zip)$/i.test(l.url) && !seen.has(l.url.replace(/\/$/, "")))
+      // Lists of openings before general career pages, short addresses before single ads.
+      .sort((a, b) => Number(/stellen|job|vacanc/i.test(b.url)) - Number(/stellen|job|vacanc/i.test(a.url)) || a.url.length - b.url.length);
+    const next = [...new Set(links.map((l) => l.url))].slice(0, 2 - depth);
+    for (const page of await Promise.all(next.map((u) => read(ctx, u)))) if (page) seen.set(page.url.replace(/\/$/, ""), page);
+  }
+  const sources = [...seen.values()].filter((p) => JOB_LINK.test(p.url) || PORTALS.test(domainOf(p.url) ?? ""))
+    // Titles of openings are often only link texts, and may stand far down the page.
+    .map((p) => ({ url: p.url, own: true, text: `${p.text.slice(0, 15_000)}\n${p.links.map((l) => l.text).filter((t) => t.length > 8).join("\n").slice(0, 8_000)}` }));
+  if (!sources.length) return [];
+  const { openings } = await ask<{ openings: { title: string; source: number }[] }>(ctx,
+    `These are career pages of "${company}". List current openings for these roles only: office management, HR or recruiting, facility management, assistance to management or a team.
+Copy each "title" word for word from the source. Leave out contact persons, department names, apprenticeships and openings that name a place outside ${ctx.area.join(", ")}. An empty list is a good answer.`,
+    showSources(sources), object({ openings: list({ title: str, source: int }) }));
+  return openings.filter((o) => sources[o.source] && quoted(o.title, sources[o.source].text)).slice(0, 3)
+    .map((o) => ({ type: "hiring_office_hr", title: `Job ad: ${o.title}`, url: sources[o.source].url, date: today(), data: { quote: o.title, undated: false } }));
+}
+
+/** Looks only at the career pages of the leads on the list. Job ads age fast, and this needs no web search. */
+export async function refreshHiring(sql: Sql, key: string, pick: Pick, log: (line: string) => void = () => {}): Promise<number> {
+  const campaign = await loadCampaign(sql, key);
+  const [run] = await sql`insert into core.run (campaign_id, kind) values (${campaign.id}, 'refresh_hiring') returning id`;
+  const ctx = await context(sql, run.id, campaign, pick);
+  const leads = await sql`select company_id, company_name, domain from core.v_lead where campaign_id = ${campaign.id} and score is not null and domain is not null order by score desc`;
+  let found = 0;
+  try {
+    for (let i = 0; i < leads.length; i += PARALLEL)
+      await Promise.all(leads.slice(i, i + PARALLEL).map(async (l) => {
+        const home = (await read(ctx, `https://${l.domain}/`)) ?? (await read(ctx, `https://www.${l.domain}/`));
+        const signals = home ? await reviewSignals(ctx, l.company_name, await hiringClaims(ctx, l.company_name, l.domain, [home])) : [];
+        await saveSignals(sql, l.company_id, signals);
+        found += signals.length;
+        log(`${l.company_name}: ${home ? signals.map((s) => s.title).join("; ") || "none" : "website could not be read"}`);
+      }));
+    await rescore(sql, key);
+    await sql`update core.run set status = 'done', finished_at = now() where id = ${run.id}`;
+  } catch (error) {
+    await sql`update core.run set status = 'failed', finished_at = now(), error = ${String(error).slice(0, 500)} where id = ${run.id}`;
+    throw error;
+  }
+  return found;
 }
 
 type Claim = { type: string; title: string; url: string; date: string; data: { quote: string; undated: boolean } };
@@ -451,7 +533,7 @@ async function reviewSignals(ctx: Context, company: string, claims: Claim[]): Pr
   const labels = new Map(ctx.vocab.filter((v) => v.kind === "signal_type").map((v) => [v.key, v.label]));
   const { verdicts } = await ask<{ verdicts: { number: number; reason: string; proven: boolean }[] }>(ctx,
     `You are a strict checker. For each claim about the company "${company}", decide whether its quote alone proves the signal, by the rule given. Today is ${today()}.
-The quote counts, not the title. If the quote is about history, is vague, or needs outside knowledge, it is not proven. When in doubt, it is not proven. "reason" is one short sentence.`,
+The quote counts, not the title. The area is ${ctx.area.join(", ")}; a quote that names a place elsewhere is not proven. If the quote is about history, is vague, or needs outside knowledge, it is not proven. When in doubt, it is not proven. "reason" is one short sentence.`,
     claims.map((c, i) => `<claim number="${i}">\nsignal: ${labels.get(c.type)}\nrule: ${rules.get(c.type) ?? labels.get(c.type)}\ndate: ${c.data.undated ? "not stated" : c.date}\ntitle: ${c.title}\nquote: ${c.data.quote}\n</claim>`).join("\n"),
     object({ verdicts: list({ number: int, reason: str, proven: { type: "boolean" } }) }));
   const yes = new Set(verdicts.filter((v) => v.proven).map((v) => v.number));
@@ -460,12 +542,12 @@ The quote counts, not the title. If the quote is about history, is vague, or nee
 
 async function newsSignals(ctx: Context, company: string, hits: { url: string; title: string; snippet: string }[], own: Source[], isOwn: (url: string) => boolean): Promise<{ claims: Claim[]; staff: { number: number; quote: string; url: string } | null }> {
   const sources: Source[] = [...own.filter((s) => s.own)];
-  const pages = await Promise.all(hits.slice(0, 2).map((h) => read(ctx, h.url)));
+  const pages = await Promise.all(hits.slice(0, hits[0]?.title === "" ? 3 : 2).map((h) => read(ctx, h.url)));
   hits.forEach((h, i) => {
     const text = `${h.title}\n${h.snippet}\n${pages[i]?.text.slice(0, 8_000) ?? ""}`;
     if (names(company, text)) sources.push({ url: h.url, text, own: isOwn(h.url) });
   });
-  // These two are detected from job ads and career pages above.
+  // These two are detected from career pages.
   const types = ctx.vocab.filter((v) => v.kind === "signal_type" && !["hiring_office_hr", "new_benefits"].includes(v.key));
   const { signals, site_headcount } = await ask<{
     signals: { type: string; title: string; date: string | null; source: number; quote: string }[];
