@@ -14,7 +14,9 @@ export interface PageProvider {
 export type Providers = { search: SearchProvider; text: TextProvider; jobs: JobsProvider; pages: PageProvider };
 
 /** A service failed or is not set up; the work can be tried again later. */
-export class ProviderError extends Error {}
+export class ProviderError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
 
 const AGENT = "LeadResearchBot/1.0";
 
@@ -30,13 +32,30 @@ async function json(url: string, init: RequestInit, what: string): Promise<any> 
       throw new ProviderError(`${what} could not be reached: ${e.cause?.code ?? e.message}`);
     });
     if (res.ok) return res.json();
-    if (attempt === 4 || (res.status !== 429 && res.status < 500))
-      throw new ProviderError(`${what} answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const body = await res.text();
+    // OpenRouter also refuses while other running requests hold the last of the balance; that passes.
+    const busy = res.status === 429 || (res.status === 402 && body.includes("in-flight"));
+    if ((!busy && res.status < 500) || attempt === (busy ? 6 : 2))
+      throw new ProviderError(`${what} answered ${res.status}: ${body.slice(0, 200)}`, res.status);
     await new Promise((r) => setTimeout(r, attempt * 5_000));
   }
 }
 
-const firecrawl = (path: string, body: object) =>
+/** The free plan allows two requests at a time; other plans can raise it. */
+let slots = Number(process.env.FIRECRAWL_CONCURRENCY) || 2;
+const waiting: (() => void)[] = [];
+async function firecrawl(path: string, body: object) {
+  if (slots > 0) slots--;
+  else await new Promise<void>((go) => waiting.push(go));
+  try {
+    return await firecrawlCall(path, body);
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else slots++;
+  }
+}
+const firecrawlCall = (path: string, body: object) =>
   json(`https://api.firecrawl.dev/v2/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key("FIRECRAWL_API_KEY")}` },
@@ -60,12 +79,12 @@ function openrouterText(model: string): TextProvider {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key("OPENROUTER_API_KEY")}` },
         body: JSON.stringify({
-          model, messages, max_tokens: 8000, usage: { include: true },
+          model, messages, max_tokens: 6000, reasoning: { enabled: false }, usage: { include: true },
           ...(jsonSchema && { response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: jsonSchema } } }),
         }),
       }, "OpenRouter");
       const value = out.choices?.[0]?.message?.content;
-      if (!value) throw new ProviderError(`OpenRouter sent no text: ${JSON.stringify(out.error ?? out.choices?.[0]?.finish_reason)}`);
+      if (!value) throw new ProviderError(`OpenRouter sent no text: ${JSON.stringify(out.error ?? { reason: out.choices?.[0]?.finish_reason, usage: out.usage })}`);
       return { value, costUsd: out.usage?.cost ?? 0, model };
     },
   };
@@ -91,6 +110,9 @@ const arbeitsagentur: JobsProvider = {
     };
   },
 };
+
+/** Markdown without images and link addresses, which would crowd out the text. */
+const plain = (markdown: string) => markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\n\s*\n+/g, "\n");
 
 /** Reads a page itself, politely: obeys robots.txt, one agent name, small limits. Falls back to Firecrawl for script-only pages. */
 function directPages(): PageProvider {
@@ -120,8 +142,10 @@ function directPages(): PageProvider {
       if (!process.env.FIRECRAWL_API_KEY) return null;
       try {
         const out = await firecrawl("scrape", { url, formats: ["markdown", "links"], onlyMainContent: false });
-        return { url, text: out.data?.markdown ?? "", links: (out.data?.links ?? []).map((l: string) => ({ url: l, text: "" })) };
-      } catch {
+        return { url, text: plain(out.data?.markdown ?? ""), links: (out.data?.links ?? []).map((l: string) => ({ url: l, text: "" })) };
+      } catch (error) {
+        // No credits, a bad key or too many calls is our problem; anything else is a page that cannot be read.
+        if (error instanceof ProviderError && [undefined, 401, 402, 429].includes(error.status)) throw error;
         return null;
       }
     },

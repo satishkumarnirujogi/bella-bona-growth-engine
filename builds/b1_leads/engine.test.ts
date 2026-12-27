@@ -59,7 +59,7 @@ function fakes(city: string): Providers {
       : ["alpha", "beta"].filter((n) => !/^(alpha|beta) test/i.test(q) || q.toLowerCase().startsWith(n)).map((n) => ({ url: `https://${n}.example/`, title: `${n} Test GmbH`, snippet: "" })) }) },
     text: { complete: async (messages, schema) => {
       const keys = Object.keys((schema as any).properties), content = messages[1].content, alpha = messages[0].content.includes('"Alpha');
-      const answer = keys[0] === "companies" ? { companies: [{ name: "Alpha Test GmbH", source: 0 }, { name: "Beta Test GmbH", source: 1 }, { name: "Erfunden AG", source: 0 }] }
+      const answer = messages[0].content.startsWith("Sort") ? { companies: [] } : keys[0] === "companies" ? { companies: [{ name: "Alpha Test GmbH", source: 0 }, { name: "Beta Test GmbH", source: 1 }, { name: "Erfunden AG", source: 0 }] }
         : keys[0] === "source" ? { source: 0 }
         : keys[0] === "signals" ? { signals: [
             { type: "office_move", title: "Moves to a new office", date: "2026-01-01", source: (content.match(/<source /g) ?? []).length - 1, quote: "bezieht im Januar 2026 ein neues Büro" },

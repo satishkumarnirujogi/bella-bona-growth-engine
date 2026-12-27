@@ -8,6 +8,8 @@ export type Icp = {
   single_site_max?: number;
   /** Above that, the share of all staff assumed to work at the local head office. */
   hq_share?: number;
+  /** Above this total, no share is assumed: the number on site stays unknown. */
+  group_min?: number;
   signal_max_age_days?: number;
   /** Whom to look for first. Personas not listed come last. */
   persona_order?: string[];
@@ -16,6 +18,7 @@ export type Part = { key: string; points: number; max: number; reason: string };
 export type ScoreInput = {
   industry: string | null;
   headcount: { value: number; isEstimate: boolean } | null;
+  groupTotal?: number | null;
   hasCanteen: boolean | null;
   lunchSolution: string | null;
   signals: { type: string; label: string; points: number; ageDays: number; undated: boolean }[];
@@ -28,7 +31,8 @@ export function score(input: ScoreInput, weights: Weights, icp: Icp): { total: n
     parts.push({ key, points: Math.round(weights[key] * share * 10) / 10, max: weights[key], reason });
 
   const h = input.headcount;
-  if (!h) add("size_fit", 0, "Headcount on site not found");
+  if (!h && input.groupTotal) add("size_fit", 0.4, `Group of ${input.groupTotal} people, number at this site not found`);
+  else if (!h) add("size_fit", 0, "Headcount on site not found");
   else if (h.value < icp.headcount_min || (icp.headcount_max && h.value > icp.headcount_max))
     add("size_fit", 0, `${h.value} people on site is outside the target size`);
   else {
@@ -60,7 +64,7 @@ export function score(input: ScoreInput, weights: Weights, icp: Icp): { total: n
 
   const c = input.contact;
   if (!c) add("decision_maker", 0, "No named decision-maker found");
-  else if (c.persona === "ceo" && (h?.value ?? 0) > 250)
+  else if (c.persona === "ceo" && (h?.value ?? input.groupTotal ?? 0) > 250)
     add("decision_maker", 0.5, `${c.role}: named, but rarely decides on lunch at this size`);
   else add("decision_maker", 1, `${c.role}: named on a public page`);
 
