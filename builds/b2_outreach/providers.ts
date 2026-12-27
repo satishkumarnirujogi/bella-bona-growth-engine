@@ -12,6 +12,7 @@ const BASE = "https://openrouter.ai/api/v1";
 const DEFAULTS = {
   draft: "anthropic/claude-sonnet-5.6",
   talk: "anthropic/claude-haiku-5.5", // answers in under a second, which a phone call needs
+  translate: "anthropic/claude-haiku-5.5",
   transcription: "fish-audio/transcribe-2-pro:free",
 };
 
@@ -54,7 +55,7 @@ function checkAdapter(choice: Choice) {
   }
 }
 
-export function textProvider(setting: ProviderSetting, use: "draft" | "talk"): TextProvider {
+export function textProvider(setting: ProviderSetting, use: "draft" | "talk" | "translate"): TextProvider {
   checkAdapter(setting.text);
   const model = setting.text?.model ?? DEFAULTS[use];
   return {
@@ -63,11 +64,11 @@ export function textProvider(setting: ProviderSetting, use: "draft" | "talk"): T
         model,
         messages,
         max_tokens: use === "talk" ? 400 : 3000,
-        reasoning: use === "talk" ? { enabled: false } : { effort: "low" },
+        reasoning: use === "draft" ? { effort: "low" } : { enabled: false },
         ...(jsonSchema && {
           response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: jsonSchema } },
         }),
-      }, use === "talk" ? 20_000 : 90_000);
+      }, use === "draft" ? 90_000 : use === "translate" ? 30_000 : 20_000);
       const data = await response.json();
       const choice = data.choices?.[0];
       if (!choice?.message?.content) throw new Error(`${model} gave no text (${choice?.finish_reason ?? data.error?.message})`);
