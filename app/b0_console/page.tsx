@@ -1,5 +1,6 @@
 import { getT } from "@/app/language/server";
 import { listPending } from "@/builds/b0_console/approvals";
+import { Draft } from "./draft";
 import { Review } from "./review";
 import css from "./console.module.css";
 
@@ -19,20 +20,7 @@ export default async function Page() {
           {group.items.length > 1 && <Review ids={group.items.map((i) => i.id)} label={t("Approve all {n}", { n: group.items.length })} approveOnly />}
           {group.items.map((item) => (
             <article key={item.id} className={css.card}>
-              <h3>{t.stored(item.title)}</h3>
-              {t.lang === "en" && typeof item.preview.english_body === "string" && <p>{t("German original. This is the text you approve.")}</p>}
-              <dl>
-                {Object.entries(item.preview).filter(([key]) => !key.startsWith("english_")).sort((a, b) => String(a[1]).length - String(b[1]).length).map(([key, value]) => value === null || value === "" ? null : (
-                  <div key={key}><dt>{t.stored(key.replaceAll("_", " "))}</dt><dd>{typeof value === "string" ? (key === "reader" ? t.stored(value) : value) : Array.isArray(value) ? value.join(", ") : JSON.stringify(value)}</dd></div>
-                ))}
-              </dl>
-              {t.lang === "en" && typeof item.preview.english_body === "string" && (
-                <aside className={css.translation} lang="en">
-                  <h4>{t("English translation, only for reading")}</h4>
-                  {typeof item.preview.english_subject === "string" && <p><strong>{item.preview.english_subject}</strong></p>}
-                  <p>{item.preview.english_body}</p>
-                </aside>
-              )}
+              <Draft title={item.title} preview={item.preview} isMessage={item.subject_type === "message"} />
               <Review ids={[item.id]} label={t("Approve")} />
             </article>
           ))}
