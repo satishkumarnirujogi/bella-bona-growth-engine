@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { sql } from "@/builds/b2_outreach/context";
+import { position, sql } from "@/builds/b2_outreach/context";
 import { DraftAll, SyncEvents } from "./controls";
 import css from "./outreach.module.css";
 
@@ -21,13 +21,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const campaign = campaigns.find((c) => c.key === wanted) ?? campaigns[0];
   if (!campaign) return <main><h1>Outreach</h1><p>There is no active campaign yet.</p></main>;
   const rows = await db<Row[]>`
-    select v.lead_id, v.company_name, v.rank::int as rank, v.score::float as score, st.label as stage, v.next_step, v.next_step_at,
+    select v.lead_id, v.company_name, ${position()} as rank, v.score::float as score, st.label as stage, v.next_step, v.next_step_at,
            (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = v.lead_id) as messages,
            (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id
              where s.lead_id = v.lead_id and core.is_approved('message', m.id, m.content_hash)) as approved,
            (select c.outcome from b2_outreach.call c where c.lead_id = v.lead_id and c.ended_at is not null order by c.started_at desc limit 1) as outcome
       from core.v_lead v join core.vocab st on st.kind = 'stage' and st.key = v.stage
-     where v.campaign_id = ${campaign.id} order by v.rank limit 100`;
+     where v.campaign_id = ${campaign.id} order by rank limit 100`;
   const top = rows.filter((r) => r.score !== null && r.rank <= campaign.top_n);
   const missing = top.filter((r) => r.messages === 0).length;
 

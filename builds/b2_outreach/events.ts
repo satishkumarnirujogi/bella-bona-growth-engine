@@ -1,5 +1,5 @@
 import "server-only";
-import { sql } from "./context";
+import { position, sql } from "./context";
 
 type Event = { id: string; type: string; lead_id: string; data: Record<string, unknown> };
 
@@ -48,7 +48,8 @@ async function approvalDecided(approvalId: string) {
 /** The top leads that have no sequence yet. */
 export async function leadsToDraft(campaignId: string, topN: number): Promise<string[]> {
   const rows = await sql()<{ lead_id: string }[]>`
-    select v.lead_id from core.v_lead v where v.campaign_id = ${campaignId} and v.score is not null and v.stage <> 'lost' and v.rank <= ${topN}
-       and not exists (select 1 from b2_outreach.sequence s where s.lead_id = v.lead_id) order by v.rank`;
+    select v.lead_id from (select v.*, ${position()} as place from core.v_lead v where v.campaign_id = ${campaignId}) v
+     where v.score is not null and v.stage <> 'lost' and v.place <= ${topN}
+       and not exists (select 1 from b2_outreach.sequence s where s.lead_id = v.lead_id) order by v.place`;
   return rows.map((r) => r.lead_id);
 }
