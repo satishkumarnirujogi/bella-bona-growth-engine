@@ -6,7 +6,8 @@ import { grounding, listPersonas, loadLead, loadSettings, pickPersona, sql } fro
 import { voicesFor } from "@/builds/b2_outreach/providers";
 import { loadMessages } from "@/builds/b2_outreach/sequence";
 import { files } from "@/shared/files";
-import { DraftOne, EditMessage, SendButton, SyncEvents } from "../../controls";
+import { testMailbox } from "@/builds/b2_outreach/test-mail";
+import { DraftOne, EditMessage, PreviewMessage, SendButton, SyncEvents } from "../../controls";
 import css from "../../outreach.module.css";
 import { CallPanel } from "./call-panel";
 
@@ -18,15 +19,17 @@ type CallRow = {
   transcript: Line[]; objections: { type: string; said: string; answer: string; resolved: boolean }[]; cost_usd: number;
 };
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ call?: string }> }) {
   const { id } = await params;
+  const requested = (await searchParams).call; // "de", "en" or "asked", set by the list of call requests
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const t = await getT();
   const db = sql();
-  const { lead, contact } = await loadLead(id);
+  const { lead, contact } = await loadLead(id, requested ? "consented" : null);
   const [settings, personas, messages, [sequence], calls, events, tasks, [stage]] = await Promise.all([
     loadSettings(lead.campaign_id), listPersonas(), loadMessages(id),
-    db<{ persona: string }[]>`select persona from b2_outreach.sequence where lead_id = ${id}`,
+    db<{ persona: string; role: string | null; brief: string | null; reader: string | null }[]>`
+      select s.persona, s.role, s.brief, k.full_name as reader from b2_outreach.sequence s left join core.contact k on k.id = s.contact_id where s.lead_id = ${id}`,
     db<CallRow[]>`select c.id, c.outcome, c.summary, c.booked_for, c.started_at, c.recording_path, c.transcript, c.objections, coalesce(r.cost_usd, 0)::float as cost_usd
       from b2_outreach.call c left join core.run r on r.id = c.run_id
       where c.lead_id = ${id} and c.ended_at is not null and jsonb_array_length(c.transcript) > 0 order by c.started_at desc`,
@@ -37,6 +40,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     db<{ label: string }[]>`select label from core.vocab where kind = 'stage' and key = ${lead.stage}`,
   ]);
   const persona = await pickPersona(sequence?.persona, contact);
+  const reader = sequence?.reader ?? null; // the person the drafts greet, if any
   const known = grounding(lead);
   const show = (date: Date) => t.date(date, { timeZone: settings.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const recordings = new Map<string, string>();
@@ -50,7 +54,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <main className={css.page}>
       <SyncEvents />
       <p><Link href={`/b2_outreach?campaign=${lead.campaign_key}`}>{t("All companies")}</Link></p>
-      <p className={css.notice}>{t("Simulation. Nothing on these pages can send a message or call a real number.")}</p>
+      <p className={css.notice}>{t("Simulation. Nothing on these pages can write to a company or call a real number.")}</p>
       <h1>{lead.company_name}</h1>
       <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry && t.stored(lead.industry), lead.city].filter(Boolean).join(" · ")}</p>
 
@@ -65,13 +69,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         {tasks.length > 0 && <ul>{tasks.map((task) => <li key={task.id}>{t("To do: {task}", { task: t.stored(task.title) })}{task.due_at && ` (${show(task.due_at)})`}</li>)}</ul>}
       </section>
 
-      <section>
+      <section id="call">
         <h2>{t("Practice call")}</h2>
         <p>{t("You play the prospect.")} {contact?.consented_channels.includes("phone")
           ? t("This person agreed to phone calls, but calls here are always simulated.")
           : t("A real call would not be allowed: this person has not agreed to phone calls (UWG §7).")}</p>
         <CallPanel leadId={id} persona={persona.key} personas={personas}
-          languages={settings.outreach.call_languages.map((key) => ({ key, voices: voicesFor(settings.providers, key) }))}
+          languages={settings.outreach.call_languages.map((key) => ({ key, voices: voicesFor(settings.providers, key, settings.outreach.call.native_voice) }))}
+          request={requested ? { language: /^[a-z]{2}$/.test(requested) ? requested : undefined } : null}
           fileName={`call-${lead.campaign_key}-${lead.rank}`} />
         {calls.map((call) => (
           <article key={call.id} className={css.card}>
@@ -91,18 +96,23 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
       <section>
         <h2>{t("Messages")}</h2>
-        <DraftOne key={persona.key} leadId={id} persona={persona.key} personas={personas} hasDraft={messages.length > 0} />
+        {contact && <p>{t("Person we found: {person}.", { person: [contact.full_name, contact.role_title].filter(Boolean).join(", ") })}
+          {contact.source_url && <> <a href={contact.source_url} target="_blank" rel="noreferrer">{t("Open source")}</a></>}</p>}
+        <DraftOne leadId={id} personas={personas} hasDraft={messages.length > 0}
+          contact={contact && { name: contact.full_name, role: contact.role_title }}
+          now={{ reader: sequence ? (sequence.reader && contact ? "contact" : sequence.role ? "other" : sequence.persona) : contact ? "contact" : persona.key,
+            role: sequence?.role ?? "", brief: sequence?.brief ?? "" }} />
         {messages.map((m) => (
           <article key={m.id} className={css.card}>
             <h3>{t("Step {n}: {channel}", { n: m.step, channel: t.stored(m.channel === "linkedin" ? "LinkedIn" : "Email") })}{m.wait_days > 0 && `, ${t("{n} days later", { n: m.wait_days })}`}
               <span className={css[m.status]}>{t.stored(m.status)}</span></h3>
             {m.subject && <p><strong>{m.subject}</strong></p>}
-            <p className={css.body}>{m.body.replaceAll("{{name}}", contact?.full_name ?? "")}</p>
+            <p className={css.body}>{m.body.replaceAll("{{name}}", reader ?? "")}</p>
             {t.lang === "en" && m.english_body && (
               <aside className={css.translation} lang="en">
                 <h4>{t("English translation, only for reading")}</h4>
                 {m.english_subject && <p><strong>{m.english_subject}</strong></p>}
-                <p>{m.english_body.replaceAll("{{name}}", contact?.full_name ?? "")}</p>
+                <p>{m.english_body.replaceAll("{{name}}", reader ?? "")}</p>
               </aside>
             )}
             {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
@@ -110,7 +120,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               const fact = known.find((k) => k.ref === ref);
               return <span key={ref}>{i > 0 && "; "}{fact?.source_url ? <a href={fact.source_url} rel="noreferrer" target="_blank">{t.stored(fact.text)}</a> : t.stored(fact?.text ?? ref)}</span>;
             })}</small>}
-            <EditMessage id={m.id} subject={m.subject} body={m.body} />
+            <div className={css.bar}>
+              <EditMessage id={m.id} subject={m.subject} body={m.body} />
+              <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={testMailbox() !== null} sender={settings.outreach.linkedin.sender}
+                message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }} />
+            </div>
           </article>
         ))}
         {messages.length > 0 && <SendButton leadId={id} ready={messages.every((m) => m.status === "approved")} sent={messages.every((m) => m.simulated_sent_at)} />}

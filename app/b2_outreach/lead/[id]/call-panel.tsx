@@ -15,6 +15,8 @@ const LABEL: Record<Exclude<State, "idle">, Text> = {
 
 export function CallPanel(props: {
   leadId: string; persona: string; personas: { key: string; label: string }[]; languages: { key: string; voices: { key: string; label: string }[] }[]; fileName: string;
+  /** The person asked for this call in the lunch calculator, in this language if they said so. */
+  request: { language?: string } | null;
 }) {
   const t = useT();
   const router = useRouter();
@@ -22,7 +24,7 @@ export function CallPanel(props: {
   const [lines, setLines] = useState<{ who: "Agent" | "You"; text: string }[]>([]);
   const [error, setError] = useState<string>();
   const [download, setDownload] = useState<{ url: string; name: string }>();
-  const [language, setLanguage] = useState(props.languages[0].key);
+  const [language, setLanguage] = useState((props.languages.find((l) => props.request?.language && l.key.startsWith(props.request.language)) ?? props.languages[0]).key);
   const [persona, setPersona] = useState(props.persona);
   const [picked, setVoice] = useState<string>();
   const { voices } = props.languages.find((l) => l.key === language)!;
@@ -38,7 +40,7 @@ export function CallPanel(props: {
     try {
       const sound = (audio.current = new CallAudio());
       await sound.open(microphone); // must follow the click directly, or browsers keep sound blocked
-      const { callId, error } = await startCall(props.leadId, { language, persona, voice });
+      const { callId, error } = await startCall(props.leadId, { language, persona, voice, requested: props.request !== null });
       if (!callId) throw new Error(error);
       live.current = { id: callId, lines: 0, over: false };
       await turn(null);

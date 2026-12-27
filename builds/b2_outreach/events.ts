@@ -12,8 +12,8 @@ export async function handleEvents(): Promise<number> {
     if (events.length === 0) return handled;
     for (const event of events) {
       try {
-        if (event.type === "inbound.submitted" && event.data.call_consent === true) await callRequested(event.lead_id);
         if (event.type === "approval.decided") await approvalDecided(String(event.data.approval_id));
+        // inbound.submitted needs nothing here: open call requests are read from the events themselves (listCallRequests).
         // lead.scored needs nothing here: which leads to draft is read from the current ranking (leadsToDraft).
         await db`select core.finish_event(${event.id})`;
         handled++;
@@ -23,12 +23,6 @@ export async function handleEvents(): Promise<number> {
       }
     }
   }
-}
-
-async function callRequested(leadId: string) {
-  const title = "Call back: agreed to a phone call in the lead magnet form";
-  await sql()`insert into core.task (lead_id, title, due_at) select ${leadId}, ${title}, now() + interval '1 day'
-    where not exists (select 1 from core.task where lead_id = ${leadId} and title = ${title} and done_at is null)`;
 }
 
 async function approvalDecided(approvalId: string) {

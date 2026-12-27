@@ -1,8 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useT } from "@/app/language/client";
-import { draft, edit, listLeadsToDraft, send, syncEvents } from "./actions";
+import type { Text } from "@/app/language";
+import { draft, edit, listLeadsToDraft, send, sendTest, syncEvents } from "./actions";
 import css from "./outreach.module.css";
 
 /** Picks up approvals and new inbound leads whenever the page is opened. */
@@ -70,18 +71,88 @@ function useAction() {
   return { busy, error, run };
 }
 
-export function DraftOne({ leadId, persona, personas, hasDraft }: { leadId: string; persona: string; personas: { key: string; label: string }[]; hasDraft: boolean }) {
+export function DraftOne({ leadId, contact, personas, now, hasDraft }: {
+  leadId: string; contact: { name: string; role: string | null } | null; personas: { key: string; label: string }[];
+  /** What the current drafts were written for. */
+  now: { reader: string; role: string; brief: string }; hasDraft: boolean;
+}) {
   const t = useT();
   const { busy, error, run } = useAction();
-  const [chosen, setChosen] = useState(persona);
+  const [reader, setReader] = useState(now.reader);
   return (
-    <div className={css.bar}>
-      <label>{t("Write for")} <select value={chosen} onChange={(e) => setChosen(e.target.value)} disabled={busy}>
-        {personas.map((p) => <option key={p.key} value={p.key}>{t.stored(p.label)}</option>)}
-      </select></label>
-      <button onClick={() => run(() => draft(leadId, chosen))} disabled={busy}>{busy ? t("Writing…") : hasDraft ? t("Rewrite") : t("Write drafts")}</button>
+    <form className={css.edit} onSubmit={(e) => {
+      e.preventDefault();
+      const data = new FormData(e.currentTarget);
+      run(() => draft(leadId, { reader, role: String(data.get("role") ?? ""), brief: String(data.get("brief") ?? "") }));
+    }}>
+      <div className={css.bar}>
+        <label>{t("Write for")} <select value={reader} onChange={(e) => setReader(e.target.value)} disabled={busy}>
+          {contact && <optgroup label={t("Person we found at this company")}><option value="contact">{[contact.name, contact.role].filter(Boolean).join(", ")}</option></optgroup>}
+          <optgroup label={t("General roles, no person known")}>
+            {personas.map((p) => <option key={p.key} value={p.key}>{t.stored(p.label)}</option>)}
+            <option value="other">{t("Another role…")}</option>
+          </optgroup>
+        </select></label>
+        {reader === "other" && <label>{t("Role")} <input name="role" defaultValue={now.role} required maxLength={100} placeholder={t("For example Head of IT")} /></label>}
+      </div>
+      {!contact && <p>{t("We found no person at this company yet, so the texts greet nobody by name.")}</p>}
+      <label>{t("Your brief for the AI (optional)")}
+        <textarea name="brief" rows={3} maxLength={1500} defaultValue={now.brief} disabled={busy}
+          placeholder={t("For example: shorter, more relaxed, focus on the new office, ask for a tasting")} />
+      </label>
+      <p>{t("The brief decides about tone, focus and length. Facts that we can't prove stay out, even if the brief names them.")} {hasDraft && t("Rewriting replaces all messages, and they need approval again.")}</p>
+      <div className={css.bar}>
+        <button disabled={busy}>{busy ? t("Writing…") : hasDraft ? t("Rewrite with AI") : t("Write with AI")}</button>
+      </div>
       {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
-    </div>
+    </form>
+  );
+}
+
+type Shown = { id: string; step: number; channel: string; subject: string | null; body: string; status: string; sent: boolean };
+
+/** Shows a message the way its reader would see it. From here it can only be marked as sent, or go to our own mailbox as a test. */
+export function PreviewMessage({ leadId, message: m, contact, company, mailbox, sender }: {
+  leadId: string; message: Shown; contact: string | null; company: string; mailbox: boolean; sender: string;
+}) {
+  const t = useT();
+  const { busy, error, run } = useAction();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [done, setDone] = useState<Text>();
+  const text = m.body.replaceAll("{{name}}", contact ?? "");
+  const approved = m.status === "approved";
+  return (
+    <>
+      <button onClick={() => { setDone(undefined); dialog.current?.showModal(); }}>{t("Preview and send")}</button>
+      <dialog ref={dialog} className={css.preview} aria-label={t("Preview and send")}>
+        {m.channel === "email" ? (
+          <div className={css.mail}>
+            <h3>{m.subject}</h3>
+            <p><strong>Bella&amp;Bona</strong><br />{t("To: {name}", { name: [contact, company].filter(Boolean).join(", ") })}</p>
+            <p className={css.body}>{text}</p>
+          </div>
+        ) : (
+          <div className={css.chat}>
+            <p><strong>{contact ?? company}</strong></p>
+            <div><span aria-hidden>{sender ? sender.split(/\s+/).map((w) => w[0]).join("").slice(0, 2) : "B&B"}</span><p><strong>{sender || t("Colleague at Bella&Bona")}</strong><br />{text}</p></div>
+          </div>
+        )}
+        <div className={css.bar}>
+          {m.sent ? <span className={css.good}>{t("Marked as sent (simulation)")}</span>
+            : <button className={css.primary} disabled={!approved || busy} onClick={() => run(() => send(leadId, m.id))}>{t("Send (simulated)")}</button>}
+          {m.channel === "email" && mailbox && <button disabled={busy} onClick={() => run(() => sendTest(m.id), () => setDone("Test sent to our own mailbox."))}>{t("Send a test to our mailbox")}</button>}
+          {m.channel === "linkedin" && <button onClick={() => navigator.clipboard.writeText(text).then(() => setDone("Copied."), () => setDone("The browser did not allow copying."))}>{t("Copy text")}</button>}
+          {m.channel === "linkedin" && <a target="_blank" rel="noreferrer"
+            href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([contact, company].filter(Boolean).join(" "))}`}>{t("Find on LinkedIn")}</a>}
+          <button className={css.quiet} onClick={() => dialog.current?.close()}>{t("Close")}</button>
+        </div>
+        <p role="status">{done && t(done)}</p>
+        {!approved && !m.sent && <p>{t("Sending unlocks once this message is approved.")}</p>}
+        <p><small>{m.channel === "email" ? t("Nothing goes to the company. The simulated send only marks the message.")
+          : t("This page sends nothing. After the case study, a colleague would paste the text from their own profile, because a company page cannot write to people first. Until then, please send nothing.")}</small></p>
+        {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
+      </dialog>
+    </>
   );
 }
 
@@ -102,7 +173,7 @@ export function EditMessage({ id, subject, body }: { id: string; subject: string
   const t = useT();
   const { busy, error, run } = useAction();
   const [open, setOpen] = useState(false);
-  if (!open) return <button className={css.quiet} onClick={() => setOpen(true)}>{t("Edit")}</button>;
+  if (!open) return <button onClick={() => setOpen(true)}>{t("Edit")}</button>;
   return (
     <form className={css.edit} onSubmit={(e) => {
       e.preventDefault();
