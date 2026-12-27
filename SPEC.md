@@ -1,4 +1,4 @@
-# Shared spec, version 1.0.0
+# Shared spec, version 1.1.0
 
 This file is for any developer or coding agent (Claude Code, Google Antigravity, or a person) working on one of the builds. It assumes you have seen nothing else.
 
@@ -131,7 +131,16 @@ Before a draft counts as ready, insert a row in `core.approval` with its `subjec
 - Call outside services only through the interfaces in `shared/ports.ts`. Adapters live in your build folder, and the `providers` setting picks one, so changing a voice or image service changes no other code.
 - Long jobs run in small steps, because hosted functions have a time limit. Save progress in `core.run.cursor` and continue from there.
 - Open a `core.run` for each job and record `cost_usd`. The budget page adds these up through `core.v_build_cost`.
-- Store files at `<build>/<campaign key>/<file>` and save only the path in the database.
+- Store files at `<build>/<campaign key>/<file>` and save only the path in the database. Use `shared/files.ts`:
+
+  ```ts
+  const path = await files("b2_outreach").put(campaignKey, `${callId}.mp3`, { bytes, mimeType: "audio/mpeg" });
+  const src = await files("b2_outreach").link(path); // for <audio src>, works for one hour
+  ```
+
+  Every file is private, call recordings included. Never save or log a link, because anyone who has it can open the file until it expires. A build opens only its own files, and the console opens all. Without the two Supabase variables, files go to `.files/` on your machine.
+- The free plan holds 1 GB in total and 50 MB per file. File names may use letters, digits, `.`, `_` and `-`, and must not contain personal data.
+- Deleting a row does not delete its file. Call `remove(path)` first, also when a person asks to be erased.
 
 ## 9. Formats
 
@@ -139,7 +148,7 @@ Times are ISO 8601 with a time zone, stored in UTC. Languages are BCP 47 (`de-DE
 
 ## 10. Setup
 
-Needs PostgreSQL 16 or newer. The tests run on PostgreSQL 16 and 17 as an ordinary owner, not yet on Supabase.
+Needs PostgreSQL 16 or newer. The tests run on PostgreSQL 16 and 17 as an ordinary owner. The migrations and the sample data are also on the Supabase project, which runs PostgreSQL 17.
 
 **On your own machine:** `npm install`, then `npm run db:local`. It makes a scratch database with sample data and prints the lines for `.env.local`. Then `npm run dev`. The start page shows whether each build reaches the database.
 
@@ -148,7 +157,8 @@ Needs PostgreSQL 16 or newer. The tests run on PostgreSQL 16 and 17 as an ordina
 1. Run `supabase/migrations/` in name order as the database owner, then `supabase/sample_data.sql` so that every build has fictional leads to work on. `supabase/remove_sample_data.sql` takes them out again.
 2. Run `supabase/set_logins.sql` in the SQL editor. It gives each build a password and prints the environment variables.
 3. Put each connection string in its own variable (see `.env.example`). On Supabase use the transaction pooler; the user name is `<build>.<project ref>`. Turn prepared statements off in the client.
-4. Set `CONSOLE_PASSWORD`. Without it, a deployed app refuses everything except the lead magnet.
-5. Do not add `core` or build schemas to Supabase's exposed API schemas.
+4. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (dashboard, Settings > API Keys, a secret key) for file storage.
+5. Set `CONSOLE_PASSWORD`. Without it, a deployed app refuses everything except the lead magnet.
+6. Do not add `core` or build schemas to Supabase's exposed API schemas.
 
-Before each merge, run `npm run db:local`, the `tests/check.sh` command it prints, `npm run typecheck` and `npm run build`. GitHub runs the same checks on every pull request.
+Before each merge, run `npm run db:local`, the `tests/check.sh` command it prints, `npm test`, `npm run typecheck` and `npm run build`. GitHub runs the same checks on every pull request.
