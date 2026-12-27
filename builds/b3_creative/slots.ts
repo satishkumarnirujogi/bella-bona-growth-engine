@@ -16,12 +16,13 @@ export function shareOut(count: number, mix: Kit["mix"], allowed: Format[]): For
 
 /**
  * Decides what the next batch tests. Winners get variations that change one thing at a time, so the result can be explained.
- * The rest explores what has been tried least.
+ * The rest explores what has been tried least. `readers` fixes how many ads each reader gets and must add up to `count`.
  */
 export function pickSlots(input: {
-  count: number; angles: Angle[]; personas: Persona[]; kit: Pick<Kit, "mix" | "explore_share">; past: Past[]; winners: Past[]; formats?: Format[];
+  count: number; angles: Angle[]; personas: Persona[]; kit: Pick<Kit, "mix" | "explore_share">; past: Past[]; winners: Past[]; formats?: Format[]; readers?: Record<string, number>;
 }): Slot[] {
-  const { count, angles, personas, kit, past } = input;
+  const { count, angles, kit, past, readers } = input;
+  const personas = readers ? input.personas.filter((p) => readers[p.key] > 0) : input.personas;
   const formats = input.formats ?? (Object.keys(kit.mix) as Format[]);
   if (!angles.length || !personas.length) throw new Error("There must be at least one active angle and one persona");
   const angleOf = (key: string) => angles.find((a) => a.key === key);
@@ -36,10 +37,11 @@ export function pickSlots(input: {
   const add = (slot: Slot) => { slots.push(slot); bump(uses.angle, slot.angle.key); bump(uses.persona, slot.persona.key); };
 
   const fits = (angle: Angle, persona: Persona) => angle.personas.includes(persona.key) || angle.personas.length === 0;
+  const left = (key: string) => (readers ? readers[key] - slots.filter((s) => s.persona.key === key).length : Infinity);
   const pickPersona = (angle: Angle, not: string[] = []) => {
-    const cost = (p: Persona) => (uses.persona.get(p.key) ?? 0) + (fits(angle, p) ? 0 : 2)
+    const cost = (p: Persona) => (readers ? -left(p.key) : uses.persona.get(p.key) ?? 0) + (fits(angle, p) ? 0 : 2)
       + (not.includes(p.key) || slots.some((s) => s.angle.key === angle.key && s.persona.key === p.key) ? 10 : 0);
-    return personas.reduce((best, p) => (cost(p) < cost(best) ? p : best));
+    return personas.filter((p) => left(p.key) > 0).reduce((best, p) => (cost(p) < cost(best) ? p : best));
   };
 
   const repeat = winners.length ? Math.round(count * (1 - kit.explore_share)) : 0;
@@ -52,10 +54,10 @@ export function pickSlots(input: {
     const slot: Slot = { angle, persona: same, format: w.format, platform: w.platform, winner: { key: w.key, hook: w.hook } };
     if (change === 1 && others.length) slot.format = others[i % others.length];
     if (change === 2) slot.persona = pickPersona(angle, [w.persona]);
-    add(slot);
+    if (left(slot.persona.key) > 0) add(slot); // otherwise this reader has all its ads and the place goes to a new idea
   }
 
-  for (const [i, format] of shareOut(count - repeat, kit.mix, formats).entries()) {
+  for (const [i, format] of shareOut(count - slots.length, kit.mix, formats).entries()) {
     const candidates = angles.filter((a) => allows(a, format));
     if (!candidates.length) throw new Error(`No active angle allows the format "${format}"`);
     // Prefer angles that work only in few formats, or they would never get their turn.

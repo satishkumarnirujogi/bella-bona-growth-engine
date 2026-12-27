@@ -40,6 +40,17 @@ test("winners get variations that change one thing, the rest explores", () => {
   assert.ok(varied.some((s) => s.format !== "static") && varied.some((s) => s.persona.key !== "hr"));
 });
 
+test("ads per reader are exact, also when winners are varied", () => {
+  const readers = { office_manager: 12, hr: 10, facility_manager: 0, finance: 5, ceo: 2, procurement: 1 };
+  const w = (key: string, persona: string) => past({ key, angle: key, persona });
+  for (const winners of [[], [w("a1", "ceo"), w("a2", "facility_manager"), w("a3", "hr")]]) {
+    const slots = pickSlots({ count: 30, angles, personas, kit, past: winners, winners, readers });
+    assert.equal(slots.length, 30);
+    for (const [key, count] of Object.entries(readers)) assert.equal(slots.filter((s) => s.persona.key === key).length, count, key);
+    assert.equal(slots.some((s) => s.winner), winners.length > 0);
+  }
+});
+
 test("shares add up to the count", () => {
   for (const count of [1, 2, 7, 13, 30, 60]) assert.equal(shareOut(count, mix, Object.keys(mix) as Format[]).length, count);
 });

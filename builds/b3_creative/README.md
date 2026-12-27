@@ -16,6 +16,7 @@ An ad that passes asks for approval in the console and sends `creative.ready`. N
 | --- | --- |
 | A new city | Row in `core.campaign`. Until the city is in `served_cities`, ads say that we start there soon |
 | A new reader | Row in `core.vocab` with kind `persona`. The next batch uses it |
+| More ads for some readers, or one platform | "Make a batch": Reader > "Choose how many each", and Platform |
 | A new angle | The form at the bottom of the page, or a row in `b3_creative.angle` |
 | Colours, tone, claims, voices, sizes, share of formats | `b3_creative.kit`. A row with a `campaign_id` changes one city |
 | Another language | Add it to `labels`, `ctas` and `voices` in the kit |

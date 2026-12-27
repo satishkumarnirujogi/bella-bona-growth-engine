@@ -25,11 +25,15 @@ export async function loadResults(campaignId: string): Promise<{ simulated: bool
   return { simulated: !real, ads: judge(rows), byAngle: groupBy(rows, "angle"), byPersona: groupBy(rows, "persona") };
 }
 
-export type Wish = { count: number; persona?: string; format?: Format; angle?: string; platform?: Platform; hook?: string };
+export type Wish = { count: number; persona?: string; format?: Format; angle?: string; platform?: Platform; hook?: string; /** Ads per reader. Must add up to count. */ readers?: Record<string, number> };
 
 /** Writes the briefs of a new batch. Making the ads is a separate step per brief, because it takes minutes. */
 export async function planBatch(campaignId: string, wish: Wish): Promise<{ batch: string; briefs: string[] }> {
   if (!Number.isInteger(wish.count) || wish.count < 1 || wish.count > 60) throw new Error("A batch has 1 to 60 ads");
+  const shares = Object.values(wish.readers ?? {});
+  if (wish.readers && (shares.some((n) => !Number.isInteger(n) || n < 0) || shares.reduce((a, b) => a + b, 0) !== wish.count)) {
+    throw new Error("The ads per reader must add up to the size of the batch");
+  }
   const db = sql();
   const ctx = await loadContext(campaignId);
   const [past, results] = await Promise.all([
@@ -41,12 +45,13 @@ export async function planBatch(campaignId: string, wish: Wish): Promise<{ batch
     if (!found.length) throw new Error(`This ${what} does not exist`);
     return found;
   };
+  for (const key of Object.keys(wish.readers ?? {})) wanted(ctx.personas, key, "persona");
   const slots: Slot[] = pickSlots({
     count: wish.count, kit: ctx.kit, past,
     angles: wanted(ctx.angles, wish.angle, "angle"), personas: wanted(ctx.personas, wish.persona, "persona"),
-    formats: wish.format && [wish.format],
+    formats: wish.format && [wish.format], readers: wish.readers,
     // A specific wish is not a test of winners.
-    winners: wish.angle || wish.persona || wish.format ? [] : (results?.ads.filter((a) => a.verdict === "winner") ?? []),
+    winners: wish.angle || wish.persona || wish.format ? [] : (results?.ads.filter((a) => a.verdict === "winner" && (!wish.platform || a.platform === wish.platform)) ?? []),
   });
   if (wish.platform) for (const slot of slots) slot.platform = wish.platform;
 

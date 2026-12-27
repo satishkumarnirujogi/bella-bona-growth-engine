@@ -47,9 +47,12 @@ function Errors({ errors }: { errors: string[] }) {
   const t = useT();
   return errors.map((e, i) => <p key={i} role="alert" className={css.error}>{t.stored(e)}</p>);
 }
-const Select = ({ label, name, options, any }: { label: string; name: string; options: Option[]; any?: string }) => (
-  <label>{label}<select name={name}>{any && <option value="">{any}</option>}{options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
+const Select = ({ label, name, options, any, onChange }: { label: string; name: string; options: Option[]; any?: string; onChange?: (value: string) => void }) => (
+  <label>{label}<select name={name} onChange={onChange && ((e) => onChange(e.target.value))}>{any && <option value="">{any}</option>}{options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
 );
+
+const PLATFORMS: Option[] = [{ key: "meta", label: "Meta" }, { key: "linkedin", label: "LinkedIn" }];
+const EACH = "each"; // the reader choice that opens one number per reader
 
 export function Maker({ campaignId, personas, angles, formats, open, hasWinners }: {
   campaignId: string; personas: Option[]; angles: Option[]; formats: Option[]; open: number; hasWinners: boolean;
@@ -58,10 +61,15 @@ export function Maker({ campaignId, personas, angles, formats, open, hasWinners 
   const personaOptions = personas.map((p) => ({ key: p.key, label: t.stored(p.label) }));
   const angleOptions = angles.map((a) => ({ key: a.key, label: t.stored(a.label) }));
   const { make, busy, status, errors } = useMaker();
+  const [perReader, setPerReader] = useState<Record<string, number> | null>(null);
+  const sum = perReader && Object.values(perReader).reduce((a, b) => a + b, 0);
   const batch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    make(() => plan(campaignId, { count: Number(data.get("count")), persona: String(data.get("persona")) || undefined, format: (String(data.get("format")) || undefined) as Format | undefined }));
+    make(() => plan(campaignId, {
+      count: sum ?? Number(data.get("count")), readers: perReader ?? undefined, persona: perReader ? undefined : String(data.get("persona")) || undefined,
+      format: (String(data.get("format")) || undefined) as Format | undefined, platform: (String(data.get("platform")) || undefined) as Platform | undefined,
+    }));
   };
   const single = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -77,11 +85,21 @@ export function Maker({ campaignId, personas, angles, formats, open, hasWinners 
         <h2>{t("Make a batch")}</h2>
         <p>{hasWinners ? t("Varies the winners below and tries new ideas with the rest.") : t("Spreads the ads over all angles, readers and formats.")}</p>
         <div className={css.fields}>
-          <label>{t("How many")}<input name="count" type="number" min={1} max={60} defaultValue={30} required /></label>
-          <Select label={t("Reader")} name="persona" options={personaOptions} any={t("All")} />
+          {!perReader && <label>{t("How many")}<input name="count" type="number" min={1} max={60} defaultValue={30} required /></label>}
+          <Select label={t("Reader")} name="persona" options={[{ key: EACH, label: t("Choose how many each") }, ...personaOptions]} any={t("All")}
+            onChange={(value) => setPerReader(value === EACH ? Object.fromEntries(personas.map((p) => [p.key, Math.max(1, Math.floor(30 / personas.length))])) : null)} />
           <Select label={t("Format")} name="format" options={formats} any={t("All, mixed")} />
+          <Select label={t("Platform")} name="platform" options={PLATFORMS} any={t("Both")} />
         </div>
-        <button className={css.primary} disabled={busy}>{t("Make batch")}</button>
+        {perReader && <fieldset className={css.readers}>
+          <legend>{t("Ads per reader")}</legend>
+          <div className={css.fields}>{personaOptions.map((p) => (
+            <label key={p.key}>{p.label}<input type="number" min={0} max={60} required value={perReader[p.key]}
+              onChange={(e) => setPerReader({ ...perReader, [p.key]: Math.trunc(Number(e.target.value)) })} /></label>
+          ))}</div>
+          <p role="status" className={sum! < 1 || sum! > 60 ? css.error : undefined}>{t("{n} ads in total. A batch has 1 to 60.", { n: sum! })}</p>
+        </fieldset>}
+        <button className={css.primary} disabled={busy || (sum !== null && (sum < 1 || sum > 60))}>{t("Make batch")}</button>
         {open > 0 && !busy && <button type="button" onClick={() => make(() => unfinished(campaignId))}>{open === 1 ? t("Finish 1 open brief") : t("Finish {n} open briefs", { n: open })}</button>}
       </form>
       <form onSubmit={single} className={css.panel}>
@@ -90,7 +108,7 @@ export function Maker({ campaignId, personas, angles, formats, open, hasWinners 
           <Select label={t("Reader")} name="persona" options={personaOptions} />
           <Select label={t("Angle")} name="angle" options={angleOptions} />
           <Select label={t("Format")} name="format" options={formats} />
-          <Select label={t("Platform")} name="platform" options={[{ key: "meta", label: "Meta" }, { key: "linkedin", label: "LinkedIn" }]} />
+          <Select label={t("Platform")} name="platform" options={PLATFORMS} />
           <label className={css.wide}>{t("Hook")}<input name="hook" maxLength={80} placeholder={t("Leave empty and the writer finds one")} /></label>
         </div>
         <button className={css.primary} disabled={busy}>{t("Make ad")}</button>

@@ -185,6 +185,10 @@ export const ui = {
   "Spreads the ads over all angles, readers and formats.": "Verteilt die Anzeigen auf alle Ideen, Zielgruppen und Formate.",
   "How many": "Anzahl",
   "All, mixed": "Alle, gemischt",
+  "Both": "Beide",
+  "Choose how many each": "Anzahl je Zielgruppe wählen",
+  "Ads per reader": "Anzeigen je Zielgruppe",
+  "{n} ads in total. A batch has 1 to 60.": "{n} Anzeigen insgesamt. Eine Serie hat 1 bis 60.",
   "Make batch": "Serie erstellen",
   "Finish 1 open brief": "1 offenes Briefing fertigstellen",
   "Finish {n} open briefs": "{n} offene Briefings fertigstellen",
@@ -363,6 +367,7 @@ export const stored: Record<string, string> = {
   "This brief does not exist": "Dieses Briefing gibt es nicht",
   "This design does not exist": "Dieses Design gibt es nicht",
   "A batch has 1 to 60 ads": "Eine Serie hat 1 bis 60 Anzeigen",
+  "The ads per reader must add up to the size of the batch": "Die Anzeigen je Zielgruppe müssen zusammen die Größe der Serie ergeben",
   "An angle needs a name, an idea and a look": "Eine Idee braucht einen Namen, eine Beschreibung und einen Look",
   "There is already an angle with this name": "Es gibt schon eine Idee mit diesem Namen",
 
