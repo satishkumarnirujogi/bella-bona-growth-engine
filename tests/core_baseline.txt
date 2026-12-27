@@ -1,0 +1,190 @@
+approval.content_hash text not null
+approval.created_at timestamptz not null default
+approval.decided_at timestamptz
+approval.decided_by text
+approval.id uuid not null default
+approval.lead_id uuid
+approval.note text
+approval.preview jsonb not null default
+approval.requested_by text not null default
+approval.status text not null default
+approval.subject_id uuid not null
+approval.subject_type text not null
+approval.title text not null
+campaign.active bool not null default
+campaign.city text not null
+campaign.config jsonb not null default
+campaign.country bpchar not null default
+campaign.created_at timestamptz not null default
+campaign.id uuid not null default
+campaign.key text not null
+campaign.language text not null default
+company.city text
+company.created_at timestamptz not null default
+company.created_by text not null default
+company.domain text
+company.id uuid not null default
+company.industry text
+company.name text not null
+company.postal_code text
+company.street text
+company.updated_at timestamptz not null default
+company.website text
+consent.channel text not null
+consent.contact_id uuid not null
+consent.created_by text not null default
+consent.granted_at timestamptz not null default
+consent.id uuid not null default
+consent.withdrawn_at timestamptz
+consent.wording text not null
+contact.company_id uuid not null
+contact.created_at timestamptz not null default
+contact.created_by text not null default
+contact.email text
+contact.full_name text not null
+contact.id uuid not null default
+contact.is_decision_maker bool not null default
+contact.persona text
+contact.phone text
+contact.role_title text
+contact.source_kind text not null
+contact.source_url text
+contact.updated_at timestamptz not null default
+event.campaign_id uuid
+event.data jsonb not null default
+event.id int8 not null default
+event.is_simulated bool not null default
+event.lead_id uuid
+event.source text not null default
+event.summary text
+event.time timestamptz not null default
+event.type text not null
+event_receipt.attempts int4 not null default
+event_receipt.claimed_at timestamptz not null default
+event_receipt.consumer text not null default
+event_receipt.error text
+event_receipt.event_id int8 not null
+event_receipt.status text not null default
+fact.company_id uuid not null
+fact.confidence numeric not null
+fact.created_by text not null default
+fact.id uuid not null default
+fact.is_estimate bool not null default
+fact.key text not null
+fact.note text
+fact.observed_at timestamptz not null default
+fact.source_url text
+fact.value jsonb
+lead.campaign_id uuid not null
+lead.company_id uuid not null
+lead.created_at timestamptz not null default
+lead.created_by text not null default
+lead.id uuid not null default
+lead.next_step text
+lead.next_step_at timestamptz
+lead.origin jsonb not null default
+lead.score numeric
+lead.score_breakdown jsonb
+lead.scored_at timestamptz
+lead.stage text not null default
+lead.summary text
+lead.updated_at timestamptz not null default
+metric.campaign_id uuid not null
+metric.day date not null default
+metric.id int8 not null default
+metric.is_simulated bool not null
+metric.metric text not null
+metric.source text not null default
+metric.subject_key text not null
+metric.subject_type text not null
+metric.value numeric not null
+run.build text not null default
+run.campaign_id uuid
+run.cost_usd numeric not null default
+run.cursor jsonb not null default
+run.error text
+run.finished_at timestamptz
+run.id uuid not null default
+run.is_simulated bool not null default
+run.kind text not null
+run.started_at timestamptz not null default
+run.stats jsonb not null default
+run.status text not null default
+setting.campaign_id uuid
+setting.id uuid not null default
+setting.key text not null
+setting.value jsonb not null
+signal.company_id uuid not null
+signal.created_at timestamptz not null default
+signal.created_by text not null default
+signal.data jsonb not null default
+signal.id uuid not null default
+signal.observed_at date not null
+signal.source_url text not null
+signal.title text not null
+signal.type text not null
+task.created_at timestamptz not null default
+task.created_by text not null default
+task.done_at timestamptz
+task.due_at timestamptz
+task.id uuid not null default
+task.lead_id uuid not null
+task.title text not null
+task.updated_at timestamptz not null default
+v_build_cost.build text
+v_build_cost.campaign_id uuid
+v_build_cost.cost_usd numeric
+v_build_cost.kind text
+v_build_cost.runs int8
+v_company_fact.company_id uuid
+v_company_fact.confidence numeric
+v_company_fact.created_by text
+v_company_fact.id uuid
+v_company_fact.is_estimate bool
+v_company_fact.key text
+v_company_fact.note text
+v_company_fact.observed_at timestamptz
+v_company_fact.source_url text
+v_company_fact.value jsonb
+v_contact.company_id uuid
+v_contact.consented_channels _text
+v_contact.created_at timestamptz
+v_contact.created_by text
+v_contact.email text
+v_contact.full_name text
+v_contact.id uuid
+v_contact.is_decision_maker bool
+v_contact.persona text
+v_contact.phone text
+v_contact.role_title text
+v_contact.source_kind text
+v_contact.source_url text
+v_contact.updated_at timestamptz
+v_funnel.campaign_id uuid
+v_funnel.leads int8
+v_funnel.stage text
+v_lead.campaign_id uuid
+v_lead.campaign_key text
+v_lead.city text
+v_lead.company_id uuid
+v_lead.company_name text
+v_lead.domain text
+v_lead.facts jsonb
+v_lead.industry text
+v_lead.language text
+v_lead.lead_id uuid
+v_lead.next_step text
+v_lead.next_step_at timestamptz
+v_lead.origin jsonb
+v_lead.rank int8
+v_lead.score numeric
+v_lead.score_breakdown jsonb
+v_lead.signals jsonb
+v_lead.stage text
+v_lead.summary text
+v_lead.website text
+vocab.active bool not null default
+vocab.config jsonb not null default
+vocab.key text not null
+vocab.kind text not null
+vocab.label text not null
