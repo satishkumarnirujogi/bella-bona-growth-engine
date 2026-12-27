@@ -465,6 +465,7 @@ export const templates: Record<string, string> = {
   "No active campaign \"{key}\"": "Keine aktive Kampagne „{key}“",
   "{n} messages drafted for {persona}": "{n} Nachrichten entworfen für {persona}",
   "{n} messages drafted": "{n} Nachrichten entworfen",
+  "Confirm the time they asked for: {time}": "Gewünschten Termin bestätigen: {time}",
   "Simulated call: {result}": "Simulierter Anruf: {result}",
   "Scored {n}": "Mit {n} Punkten bewertet",
   "New {format} ad: {angle}": "Neue Anzeige ({format}): {angle}",

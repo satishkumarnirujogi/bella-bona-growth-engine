@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/shared/db";
 import type { ProviderSetting } from "./providers";
+import { DEFAULT_CALENDAR, type Calendar } from "./slots";
 
 export const sql = () => db("b2_outreach");
 
@@ -16,7 +17,7 @@ export type Contact = { id: string; full_name: string; role_title: string | null
 export type Persona = { key: string; label: string; cares_about: string[] };
 export type Step = { channel: string; wait_days: number };
 export type Outreach = {
-  top_n: number; min_steps: number; steps: Step[]; call_languages: string[];
+  top_n: number; min_steps: number; steps: Step[]; call_languages: string[]; calendar: Calendar; call_facts: string[];
 };
 
 const DEFAULT_STEPS: Step[] = [
@@ -34,6 +35,19 @@ const DEFAULT_PRODUCT = [
   "Fresh meals are delivered to the office in reusable packaging",
 ];
 
+// From bellabona.com/en and /en/employers, read on 2026-12-27. Only the call uses them. Set "call_facts" in the outreach setting to change them.
+const DEFAULT_CALL_FACTS = [
+  "Office lunch starts from 30 employees",
+  "Meals are cooked in our own kitchens and delivered the same day, in time for lunch",
+  "Labelled options for vegan, vegetarian, flexitarian, gluten-free, lactose-free and halal diets, and allergens are labelled",
+  "Delivery, setup, use of the app and customer support are included in the agreed scope, no hidden extras",
+  "One monthly invoice, paid by bank transfer or SEPA direct debit",
+  "The number of people can be adjusted every month",
+  "Most regular services can start within 7 days (in cities where we already deliver)",
+  "Corporate catering for events starts from 8 guests and can often be booked 48 hours ahead",
+  "A tasting is free",
+];
+
 export async function loadSettings(campaignId: string) {
   const [row] = await sql()<{ outreach: Partial<Outreach>; brand: Record<string, unknown>; providers: ProviderSetting; city: string; language: string; config: Record<string, unknown> }[]>`
     select core.get_setting(id, 'outreach') as outreach, core.get_setting(id, 'brand') as brand,
@@ -44,6 +58,8 @@ export async function loadSettings(campaignId: string) {
     min_steps: row.outreach?.min_steps ?? 3,
     steps: row.outreach?.steps ?? DEFAULT_STEPS,
     call_languages: row.outreach?.call_languages ?? [...new Set([row.language, "en-GB"])],
+    calendar: { ...DEFAULT_CALENDAR, ...row.outreach?.calendar },
+    call_facts: row.outreach?.call_facts ?? DEFAULT_CALL_FACTS,
   };
   if (outreach.steps.length < outreach.min_steps) throw new Error("The outreach setting has fewer steps than min_steps");
   return {
@@ -55,6 +71,7 @@ export async function loadSettings(campaignId: string) {
     } as Record<string, unknown>,
     providers: row.providers,
     timeZone: (row.config.time_zone as string | undefined) ?? "Europe/Berlin",
+    state: row.config.state as string | undefined, // decides the public holidays, for example "BY"
   };
 }
 

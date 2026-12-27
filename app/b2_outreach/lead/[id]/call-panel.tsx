@@ -103,7 +103,9 @@ export function CallPanel(props: {
         method: "POST", headers: { "Content-Type": recording?.type ?? "text/plain" }, body: recording ?? "",
       });
       if (!response.ok) throw new Error(await response.text());
-      setError((await response.json()).warning);
+      const { warning, refused } = await response.json();
+      setError(warning);
+      if (refused) setDownload(undefined); // the prospect did not want to be recorded
     } catch (e) {
       setError(message(e));
     }

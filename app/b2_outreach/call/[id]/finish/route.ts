@@ -10,10 +10,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Bad request", { status: 400 });
   const mimeType = (request.headers.get("content-type") ?? "").split(";")[0];
   const bytes = new Uint8Array(await request.arrayBuffer());
-  let warning: string | undefined;
+  let warning: string | undefined, refused = false;
   if (bytes.length && /^audio\/(webm|mp4)$/.test(mimeType)) {
     try {
-      await saveRecording(id, { bytes, mimeType });
+      refused = !(await saveRecording(id, { bytes, mimeType }));
     } catch (error) { // the CRM update matters more than the file
       console.error(`call ${id}: recording not stored`, error);
       warning = "The recording could not be stored on the server. Download it below before you leave this page.";
@@ -25,5 +25,5 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     console.error(`call ${id}: could not be filed`, error);
     return new Response("The call result could not be written to the CRM", { status: 500 });
   }
-  return Response.json({ warning });
+  return Response.json({ warning, refused });
 }
