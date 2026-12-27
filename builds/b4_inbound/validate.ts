@@ -58,9 +58,10 @@ export function validate(raw: unknown): { ok: Submission } | { error: FieldError
   if (!company) return { error: "company" };
   const email = typeof r.email === "string" ? r.email.trim().toLowerCase() : "";
   if (email.length > 200 || !/^[a-z0-9._%+-]+@([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(email)) return { error: "email" };
-  const phone = typeof r.phone === "string" && r.phone.trim() ? r.phone.trim() : null;
+  const typed = typeof r.phone === "string" && r.phone.trim() ? r.phone.trim() : null;
   const callConsent = r.callConsent === true;
-  if (phone ? !/^\+?[\d\s()/.-]{6,30}$/.test(phone) : callConsent) return { error: "phone" };
+  if (callConsent && !(typed && /^\+?[\d\s()/.-]{6,30}$/.test(typed) && /(\d\D*){6}/.test(typed))) return { error: "phone" };
+  const phone = callConsent ? typed : null; // a number is only needed, and only kept, for a call the person agreed to
 
   const domain = email.split("@")[1];
   const utm: Record<string, string> = {};
