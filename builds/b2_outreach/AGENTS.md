@@ -16,6 +16,8 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
 | `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
 
+A drafted or edited message that is not in English also gets an English reading version (`translate.ts`), saved in the approval `preview` as `english_subject` and `english_body`. The original stays the text that is approved. A failed translation never blocks a draft.
+
 A campaign may set `time_zone` in its config (default `Europe/Berlin`). A new persona is a `core.vocab` row.
 
 ## What is simulated
