@@ -16,7 +16,9 @@ export function db(build: Build): Sql {
     const url = process.env[name];
     if (!url) throw new Error(`${name} is not set (see .env.example)`);
     // Supabase's transaction pooler does not support prepared statements.
-    sql = postgres(url, { prepare: false, max: 3, idle_timeout: 20, connect_timeout: 10 });
+    // Before version 2.10 that pooler also hangs when a connection carries more than one query at a
+    // time, so each connection takes one (see "Supavisor" in the README of postgres).
+    sql = postgres(url, { prepare: false, max: 3, max_pipeline: 1, idle_timeout: 20, connect_timeout: 10 });
     clients.set(build, sql);
   }
   return sql;
