@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { Format, Platform } from "@/builds/b3_creative/config";
-import { importResults, newAngle, plan, simulate, unfinished } from "./actions";
+import { filesToLoad, importResults, loadAdsFrom, newAngle, plan, simulate, unfinished } from "./actions";
 import css from "./creative.module.css";
 
 type Option = { key: string; label: string };
@@ -153,5 +153,48 @@ export function AddAngle({ layouts }: { layouts: string[] }) {
       <button disabled={busy}>Add angle</button>
       {note}
     </form>
+  );
+}
+
+/** Loads a folder made by "export", so that finished ads need not be paid for twice. */
+export function LoadFolder({ campaignId, city }: { campaignId: string; city: string }) {
+  const { busy, run, note } = useAction();
+  const [done, setDone] = useState("");
+  async function load(all: File[]): Promise<{ value?: number; error?: string }> {
+    const byName = new Map(all.map((f) => [f.name, f]));
+    const list = byName.get("creatives.json");
+    if (!list) return { error: "This folder has no creatives.json. Choose the unzipped folder with the ads." };
+    const rows = JSON.parse(await list.text());
+    const wanted = await filesToLoad(campaignId, rows);
+    if (!wanted.value) return { error: wanted.error };
+    const absent = wanted.value.find((n) => !byName.has(n));
+    if (absent) return { error: `The file ${absent} is missing in this folder` };
+    const waiting = [...wanted.value];
+    let saved = 0;
+    const worker = async () => {
+      for (let name = waiting.shift(); name; name = waiting.shift()) {
+        const response = await fetch(`/b3_creative/load/${city}/${encodeURIComponent(name)}`, { method: "PUT", body: byName.get(name) });
+        if (response.status === 413) throw new Error(`${name} is too large. A file can have up to 4.5 MB here.`);
+        if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? `${name}: error ${response.status}`);
+        setDone(`${++saved} of ${wanted.value!.length} files…`);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    return loadAdsFrom(campaignId, rows);
+  }
+  return (
+    <div className={css.bar}>
+      <label className={css.file}>Load a folder of finished ads
+        <input type="file" multiple disabled={busy} ref={(input) => input?.setAttribute("webkitdirectory", "")} onChange={async (e) => {
+          const input = e.currentTarget;
+          if (!input.files?.length) return;
+          await run(() => load([...input.files!]), (n) => `Loaded ${n} ads`);
+          setDone("");
+          input.value = "";
+        }} />
+      </label>
+      {busy && <p role="status" className={css.status}>{done || "Reading…"} Keep this tab open.</p>}
+      {note}
+    </div>
   );
 }

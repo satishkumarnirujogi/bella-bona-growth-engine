@@ -33,7 +33,7 @@ npm run creatives -w builds/b3_creative -- export nuremberg <folder>
 npm run creatives -w builds/b3_creative -- import nuremberg <folder>
 ```
 
-`import` loads an exported folder into another database without paying for the ads again. Set `APP_URL` before `export` to get full links in the list.
+`import` loads an exported folder into another database without paying for the ads again. The page can do the same: "Load a folder of finished ads", for files up to 4.5 MB each. Set `APP_URL` before `export` to get full links in the list.
 
 Needs `DATABASE_URL_B3_CREATIVE` and `OPENROUTER_API_KEY`, and the two Supabase variables for file storage. Tests: `npm test -w builds/b3_creative`.
 

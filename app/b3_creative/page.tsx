@@ -3,7 +3,7 @@ import { loadResults } from "@/builds/b3_creative/batch";
 import { FORMATS, listCampaigns, loadContext } from "@/builds/b3_creative/config";
 import { listAds, totals } from "@/builds/b3_creative/gallery";
 import { LAYOUTS } from "@/builds/b3_creative/layouts";
-import { AddAngle, Maker, Results } from "./controls";
+import { AddAngle, LoadFolder, Maker, Results } from "./controls";
 import { Media } from "./media";
 import css from "./creative.module.css";
 
@@ -55,6 +55,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
           {passed.length > 0 && <a href={`/b3_creative/csv?city=${campaign.key}`}>Download upload list</a>}
         </div>
         {shown.length === 0 && <p>No ads here yet.</p>}
+        <LoadFolder campaignId={campaign.id} city={campaign.key} />
         <div className={css.grid}>
           {shown.map((ad) => (
             <article key={ad.key} className={css.card}>

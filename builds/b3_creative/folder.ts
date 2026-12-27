@@ -6,7 +6,7 @@ import { sql, type Campaign } from "./config";
 import type { Brief, Copy } from "./write";
 import type { Check } from "./check";
 
-type Row = Pick<Brief, "persona" | "angle" | "hook" | "format" | "platform" | "batch" | "inspired_by"> & {
+export type Row = Pick<Brief, "persona" | "angle" | "hook" | "format" | "platform" | "batch" | "inspired_by"> & {
   key: string; made_by: string; copy: Copy; asset_paths: string[]; qc_status: string; qc_report: Check[]; content_hash: string | null; cost_usd: string;
 };
 
@@ -43,16 +43,30 @@ const TYPES: Record<string, string> = { jpg: "image/jpeg", mp4: "video/mp4", mp3
 /** Moves finished ads between databases without paying for them again. Running it twice adds nothing. */
 export async function importFolder(campaign: Campaign, folder: string): Promise<number> {
   const rows = JSON.parse(await readFile(join(folder, "creatives.json"), "utf8")) as Row[];
+  for (const name of await missingFiles(campaign, rows)) await saveFile(campaign, name, await readFile(join(folder, name)));
+  return saveAds(campaign, rows);
+}
+
+/** Names of the files that belong to ads which this database does not have yet. */
+export async function missingFiles(campaign: Campaign, rows: Row[]): Promise<string[]> {
+  if (!Array.isArray(rows) || rows.some((r) => !r?.key?.startsWith(`${campaign.key}_`) || !Array.isArray(r.asset_paths))) throw new Error(`This is not a folder of ads for ${campaign.city}`);
+  const known = new Set((await sql()<{ key: string }[]>`select key from b3_creative.creative where key in ${sql()(rows.map((r) => r.key))}`).map((r) => r.key));
+  return rows.filter((r) => !known.has(r.key)).flatMap((r) => r.asset_paths.map((p) => basename(p)));
+}
+
+export async function saveFile(campaign: Campaign, name: string, bytes: Uint8Array): Promise<string> {
+  const mimeType = TYPES[name.split(".").pop() ?? ""];
+  if (!mimeType || !name.startsWith(`${campaign.key}_`)) throw new Error(`"${name}" is not a file of an ad for ${campaign.city}`);
+  return files("b3_creative").put(campaign.key, name, { bytes, mimeType });
+}
+
+/** Adds the ads of an exported folder. Their files must be saved first. */
+export async function saveAds(campaign: Campaign, rows: Row[]): Promise<number> {
   const db = sql();
-  let added = 0;
-  for (const r of rows) {
-    const [known] = await db`select 1 from b3_creative.creative where key = ${r.key}`;
-    if (known) continue;
-    const paths: string[] = [];
-    for (const path of r.asset_paths) {
-      const name = basename(path);
-      paths.push(await files("b3_creative").put(campaign.key, name, { bytes: await readFile(join(folder, name)), mimeType: TYPES[name.split(".").pop()!] }));
-    }
+  const missing = new Set(await missingFiles(campaign, rows));
+  const fresh = rows.filter((r) => r.asset_paths.some((p) => missing.has(basename(p))));
+  for (const r of fresh) {
+    const paths = r.asset_paths.map((p) => `b3_creative/${campaign.key}/${basename(p)}`);
     await db.begin(async (tx) => {
       const [brief] = await tx<{ id: string }[]>`insert into b3_creative.brief (campaign_id, batch, persona, angle, hook, format, platform, inspired_by)
         values (${campaign.id}, ${r.batch}, ${r.persona}, ${r.angle}, ${r.hook}, ${r.format}, ${r.platform}, ${r.inspired_by}) returning id`;
@@ -63,7 +77,6 @@ export async function importFolder(campaign: Campaign, folder: string): Promise<
       await tx`insert into core.event (type, campaign_id, summary, data) values ('creative.ready', ${campaign.id}, ${`New ${r.format} ad: ${r.angle}`},
         ${tx.json({ creative_key: r.key, persona: r.persona, angle: r.angle, format: r.format })})`;
     });
-    added++;
   }
-  return added;
+  return fresh.length;
 }
