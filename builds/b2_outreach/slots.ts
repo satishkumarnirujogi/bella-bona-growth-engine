@@ -77,3 +77,16 @@ export function fixWeekdays(text: string, language: string, now = new Date()): s
     return weekdays[date.getUTCDay()] + rest;
   });
 }
+
+/** When to call somebody who asked for it: after the waiting time, on a working day, within the calling hours. */
+export function dueAt(asked: Date, rules: { wait_minutes: number; from: string; to: string }, timeZone: string, calendar: Calendar, state?: string): Date {
+  const wanted = new Date(asked.getTime() + rules.wait_minutes * 60_000);
+  for (let day = 0; day < 60; day++) {
+    const date = addDays(today(timeZone, wanted), day);
+    if ([0, 6].includes(weekday(date)) || reasonClosed(date, calendar, state)) continue;
+    const opens = new Date(zoned(date, rules.from, timeZone)), closes = new Date(zoned(date, rules.to, timeZone));
+    if (wanted < opens) return opens;
+    if (wanted < closes) return wanted;
+  }
+  return wanted;
+}

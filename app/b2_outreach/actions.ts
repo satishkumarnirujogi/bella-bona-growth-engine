@@ -47,7 +47,7 @@ export async function send(leadId: string): Promise<Result> {
   return attempt(() => simulateSend(leadId));
 }
 
-export async function call(leadId: string, options: { language: string; persona: string; voice: string }): Promise<{ callId?: string; error?: string }> {
+export async function call(leadId: string, options: { language: string; persona: string; voice: string; requested: boolean }): Promise<{ callId?: string; error?: string }> {
   await requireStaff();
   try {
     return { callId: await startCall(leadId, options) };

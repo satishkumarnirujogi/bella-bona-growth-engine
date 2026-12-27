@@ -7,3 +7,5 @@ You own the `b0_console` schema, `builds/b0_console/` and `app/b0_console/`. The
 - **Sends:** `approval.decided`
 - **Listens for:** Nothing
 - **Start with:** The `sample` campaign in `core.v_lead`
+
+`/b0_console/settings` edits the default row (all cities) of three settings: prices in `brand`, `call` and `calendar` in `outreach`, and `company_facts` (`[{topic, answer, source_url}]`). An empty `answer` means that the company has not published it, so nobody may guess it.

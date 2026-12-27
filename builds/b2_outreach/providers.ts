@@ -24,9 +24,10 @@ export const VOICES = [
 ];
 
 /** The voices a call in this language can use. A voice from the "providers" setting replaces the whole list. */
-export function voicesFor(setting: ProviderSetting, language: string): { key: string; label: string }[] {
+export function voicesFor(setting: ProviderSetting, language: string, nativeFirst = false): { key: string; label: string }[] {
   if (setting.speech?.model) return [{ key: "setting", label: "From the settings" }];
   const fitting = VOICES.filter((v) => v.languages.includes(language.split("-")[0]));
+  if (nativeFirst) fitting.sort((a, b) => a.languages.length - b.languages.length); // a native voice speaks one language
   return (fitting.length ? fitting : VOICES.slice(0, 1)).map(({ key, label }) => ({ key, label }));
 }
 

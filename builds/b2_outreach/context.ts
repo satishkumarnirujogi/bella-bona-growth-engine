@@ -17,7 +17,7 @@ export type Contact = { id: string; full_name: string; role_title: string | null
 export type Persona = { key: string; label: string; cares_about: string[] };
 export type Step = { channel: string; wait_days: number };
 export type Outreach = {
-  top_n: number; min_steps: number; steps: Step[]; call_languages: string[]; calendar: Calendar; call_facts: string[];
+  top_n: number; min_steps: number; steps: Step[]; call_languages: string[]; calendar: Calendar; call: CallRules;
 };
 
 const DEFAULT_STEPS: Step[] = [
@@ -35,31 +35,26 @@ const DEFAULT_PRODUCT = [
   "Fresh meals are delivered to the office in reusable packaging",
 ];
 
-// From bellabona.com/en and /en/employers, read on 2026-12-27. Only the call uses them. Set "call_facts" in the outreach setting to change them.
-const DEFAULT_CALL_FACTS = [
-  "Office lunch starts from 30 employees",
-  "Meals are cooked in our own kitchens and delivered the same day, in time for lunch",
-  "Labelled options for vegan, vegetarian, flexitarian, gluten-free, lactose-free and halal diets, and allergens are labelled",
-  "Delivery, setup, use of the app and customer support are included in the agreed scope, no hidden extras",
-  "One monthly invoice, paid by bank transfer or SEPA direct debit",
-  "The number of people can be adjusted every month",
-  "Most regular services can start within 7 days (in cities where we already deliver)",
-  "Corporate catering for events starts from 8 guests and can often be booked 48 hours ahead",
-  "A tasting is free",
-];
+/** How calls are made, and when somebody who asked for one in the lunch calculator is due. Edited at /b0_console/settings. */
+export type CallRules = { requests: boolean; wait_minutes: number; from: string; to: string; native_voice: boolean };
+const DEFAULT_CALL: CallRules = { requests: true, wait_minutes: 15, from: "09:00", to: "17:00", native_voice: false };
+
+/** An empty answer means that the company has not published it. */
+export type CompanyFact = { topic: string; answer: string; source_url: string };
 
 export async function loadSettings(campaignId: string) {
-  const [row] = await sql()<{ outreach: Partial<Outreach>; brand: Record<string, unknown>; providers: ProviderSetting; city: string; language: string; config: Record<string, unknown> }[]>`
+  const [row] = await sql()<{ outreach: Partial<Outreach> & { call?: Partial<CallRules> & { languages?: string[] } }; company_facts: CompanyFact[] | null; brand: Record<string, unknown>; providers: ProviderSetting; city: string; language: string; config: Record<string, unknown> }[]>`
     select core.get_setting(id, 'outreach') as outreach, core.get_setting(id, 'brand') as brand,
+           core.get_setting(id, 'company_facts') as company_facts,
            coalesce(core.get_setting(id, 'providers'), '{}') as providers, city, language, config
       from core.campaign where id = ${campaignId}`;
   const outreach: Outreach = {
     top_n: row.outreach?.top_n ?? 10,
     min_steps: row.outreach?.min_steps ?? 3,
     steps: row.outreach?.steps ?? DEFAULT_STEPS,
-    call_languages: row.outreach?.call_languages ?? [...new Set([row.language, "en-GB"])],
+    call_languages: row.outreach?.call_languages ?? row.outreach?.call?.languages ?? [...new Set([row.language, "en-GB"])],
     calendar: { ...DEFAULT_CALENDAR, ...row.outreach?.calendar },
-    call_facts: row.outreach?.call_facts ?? DEFAULT_CALL_FACTS,
+    call: { ...DEFAULT_CALL, ...row.outreach?.call },
   };
   if (outreach.steps.length < outreach.min_steps) throw new Error("The outreach setting has fewer steps than min_steps");
   return {
@@ -69,13 +64,15 @@ export async function loadSettings(campaignId: string) {
       launch: `About to open in ${row.city} and the surrounding area. No customers and no local references there yet`,
       ...row.brand,
     } as Record<string, unknown>,
+    companyFacts: row.company_facts ?? [], // only the call uses them: the drafts were tuned without
     providers: row.providers,
     timeZone: (row.config.time_zone as string | undefined) ?? "Europe/Berlin",
     state: row.config.state as string | undefined, // decides the public holidays, for example "BY"
   };
 }
 
-export async function loadLead(leadId: string): Promise<{ lead: Lead; contact: Contact | null }> {
+/** The contact is the decision-maker, unless another one is asked for: "consented" is whoever agreed to a phone call last. */
+export async function loadLead(leadId: string, wanted: string | "consented" | null = null): Promise<{ lead: Lead; contact: Contact | null }> {
   const [lead] = await sql()<Lead[]>`select *, rank::int as rank, score::float as score from core.v_lead where lead_id = ${leadId}`;
   if (!lead) throw new Error("Lead not found");
   // Old or undated news stays out of the texts. The lead engine uses the same age limit for its score.
@@ -87,7 +84,8 @@ export async function loadLead(leadId: string): Promise<{ lead: Lead; contact: C
   const [contact] = await sql()<Contact[]>`
     select v.id, v.full_name, v.role_title, v.persona, v.consented_channels
       from core.v_contact v join core.lead l on l.company_id = v.company_id
-     where l.id = ${leadId} order by v.is_decision_maker desc, v.created_at limit 1`;
+     where l.id = ${leadId}
+     order by v.id::text = ${wanted} desc nulls last, (${wanted} = 'consented' and 'phone' = any(v.consented_channels)) desc nulls last, v.is_decision_maker desc, v.created_at limit 1`;
   return { lead, contact: contact ?? null };
 }
 

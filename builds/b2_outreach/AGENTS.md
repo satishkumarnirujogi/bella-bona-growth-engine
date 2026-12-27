@@ -2,7 +2,7 @@
 
 You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. The full task is in `SPEC.md`, section 7.
 
-- **Reads:** `core.v_lead`, `core.v_contact`; personas in `core.vocab`; settings `outreach`, `brand`, `providers`
+- **Reads:** `core.v_lead`, `core.v_contact`; personas in `core.vocab`; settings `outreach`, `brand`, `company_facts` (calls only), `providers`
 - **Writes in core:** Approval requests, lead stage, next step, summary, tasks, metrics
 - **Sends:** `sequence.drafted`, `call.completed`
 - **Listens for:** `lead.scored`, `inbound.submitted`, `approval.decided`
@@ -12,7 +12,7 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 
 | Setting | Keys | Default |
 | --- | --- | --- |
-| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar` (`{"lead_days":2,"working_days":10,"times":["10:00"],"closed":["12-24"]}`), `call_facts` (what the agent may say about us) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
+| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar`, `call` (both edited at `/b0_console/settings`) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
 | `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
 
@@ -24,6 +24,7 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 
 - Sending: "Simulate sending" only marks approved messages. No code here can send.
 - The call: it runs in the browser with a person playing the prospect. No phone line is attached. The voices and the languages they speak are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
+- Call requests: `/b2_outreach` lists people who left a number and agreed to an AI call in the lunch calculator. Starting one checks that consent again and opens the browser call. A phone provider would go behind `startCall`, where the consent check already stands.
 - The calendar: `slots.ts` treats every working day in its window as free. A time outside it is noted for a colleague to confirm, never booked.
 
 `check.ts` rejects drafts with numbers, links or facts that are not in the data. It cannot catch every wrong claim, so a person approves each message.

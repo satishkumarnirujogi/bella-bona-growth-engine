@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getT } from "@/app/language/server";
-import { position, sql } from "@/builds/b2_outreach/context";
+import { loadSettings, position, sql } from "@/builds/b2_outreach/context";
+import { listCallRequests } from "@/builds/b2_outreach/requests";
 import { DraftAll, SyncEvents } from "./controls";
 import css from "./outreach.module.css";
 
@@ -30,6 +31,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
            (select c.outcome from b2_outreach.call c where c.lead_id = v.lead_id and c.ended_at is not null order by c.started_at desc limit 1) as outcome
       from core.v_lead v join core.vocab st on st.kind = 'stage' and st.key = v.stage
      where v.campaign_id = ${campaign.id} order by rank limit 100`;
+  const settings = await loadSettings(campaign.id);
+  const requests = await listCallRequests(campaign.id, settings);
+  const show = (date: Date) => t.date(date, { ...WHEN, timeZone: settings.timeZone });
   const top = rows.filter((r) => r.score !== null && r.rank <= campaign.top_n);
   const missing = top.filter((r) => r.messages === 0).length;
 
@@ -43,11 +47,32 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           <Link key={c.id} href={`/b2_outreach?campaign=${c.key}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>
         ))}
       </nav>
+      {requests.length > 0 && (
+        <section>
+          <h2>{t("Call requests")}</h2>
+          <p>{t("These people left their number in the lunch calculator and agreed to a call by an AI assistant. The call is simulated: you play them.")}</p>
+          <div className={css.scroll}>
+            <table>
+              <thead><tr><th>{t("Company")}</th><th>{t("Contact")}</th><th>{t("Asked")}</th><th>{t("Call at")}</th><th /></tr></thead>
+              <tbody>
+                {requests.map((r) => (
+                  <tr key={r.lead_id}>
+                    <td>{r.company_name}</td><td>{r.contact_name}</td><td>{show(r.asked_at)}</td>
+                    <td>{r.due_at <= new Date() ? <strong>{t("Due now")}</strong> : show(r.due_at)}</td>
+                    <td><Link href={`/b2_outreach/lead/${r.lead_id}?call=${r.language ?? "asked"}#call`}>{t("Start call")}</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {rows.length === 0 ? <p>{t("No companies here yet. The lead engine adds them.")}</p> : (
         <>
           <div className={css.bar}>
             <DraftAll campaignId={campaign.id} missing={missing} topN={campaign.top_n} />
             <Link href="/b0_console">{t("Approve drafts")}</Link>
+            <Link href="/b0_console/settings">{t("Settings")}</Link>
             <a href={`/b2_outreach/export?campaign=${campaign.key}`}>{t("Download sequences")}</a>
           </div>
           <div className={css.scroll}>

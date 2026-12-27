@@ -18,12 +18,13 @@ type CallRow = {
   transcript: Line[]; objections: { type: string; said: string; answer: string; resolved: boolean }[]; cost_usd: number;
 };
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ call?: string }> }) {
   const { id } = await params;
+  const requested = (await searchParams).call; // "de", "en" or "asked", set by the list of call requests
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const t = await getT();
   const db = sql();
-  const { lead, contact } = await loadLead(id);
+  const { lead, contact } = await loadLead(id, requested ? "consented" : null);
   const [settings, personas, messages, [sequence], calls, events, tasks, [stage]] = await Promise.all([
     loadSettings(lead.campaign_id), listPersonas(), loadMessages(id),
     db<{ persona: string }[]>`select persona from b2_outreach.sequence where lead_id = ${id}`,
@@ -65,13 +66,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         {tasks.length > 0 && <ul>{tasks.map((task) => <li key={task.id}>{t("To do: {task}", { task: t.stored(task.title) })}{task.due_at && ` (${show(task.due_at)})`}</li>)}</ul>}
       </section>
 
-      <section>
+      <section id="call">
         <h2>{t("Practice call")}</h2>
         <p>{t("You play the prospect.")} {contact?.consented_channels.includes("phone")
           ? t("This person agreed to phone calls, but calls here are always simulated.")
           : t("A real call would not be allowed: this person has not agreed to phone calls (UWG §7).")}</p>
         <CallPanel leadId={id} persona={persona.key} personas={personas}
-          languages={settings.outreach.call_languages.map((key) => ({ key, voices: voicesFor(settings.providers, key) }))}
+          languages={settings.outreach.call_languages.map((key) => ({ key, voices: voicesFor(settings.providers, key, settings.outreach.call.native_voice) }))}
+          request={requested ? { language: /^[a-z]{2}$/.test(requested) ? requested : undefined } : null}
           fileName={`call-${lead.campaign_key}-${lead.rank}`} />
         {calls.map((call) => (
           <article key={call.id} className={css.card}>

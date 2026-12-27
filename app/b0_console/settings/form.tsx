@@ -1,0 +1,79 @@
+"use client";
+import { startTransition as startSave, useActionState, useState } from "react";
+import { useT } from "@/app/language/client";
+import type { Text } from "@/app/language";
+import type { Settings } from "@/builds/b0_console/settings";
+import { save } from "../actions";
+import css from "./settings.module.css";
+
+export function SettingsForm({ settings: { prices, facts, call, calendar } }: { settings: Settings }) {
+  const t = useT();
+  const [result, action, busy] = useActionState(save, {});
+  const [rows, setRows] = useState(() => facts.map((fact, id) => ({ ...fact, id })));
+  const field = (label: Text, name: string, value: string | number, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <label>{t(label)}<input name={name} defaultValue={value} {...extra} /></label>
+  );
+  return (
+    // The form is sent by hand, because React empties the fields of a form action after every save.
+    <form className={css.form} onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget); startSave(() => action(data)); }}>
+      <section>
+        <h2>{t("Prices and offer")}</h2>
+        <p>{t("Every build uses these: drafts, ads and calls.")}</p>
+        <div className={css.fields}>
+          {field("Lowest meal price in euros", "meal_price_min_eur", prices.meal_price_min_eur, { inputMode: "decimal" })}
+          {field("Highest meal price in euros", "meal_price_max_eur", prices.meal_price_max_eur, { inputMode: "decimal" })}
+          {field("Dishes per week", "dishes_per_week", prices.dishes_per_week, { inputMode: "numeric" })}
+          {field("Customers we may mention", "customer_claim", prices.customer_claim)}
+        </div>
+      </section>
+
+      <section>
+        <h2>{t("Company facts and policies")}</h2>
+        <p>{t("Besides the prices and offer above, the call agent may only say what stands here. If an answer is empty, it says that a colleague will follow up.")}</p>
+        {rows.map((fact) => (
+          <div key={fact.id} className={css.fact} data-unknown={!fact.answer || undefined}>
+            <label>{t("Topic")}<textarea name="topic" rows={1} defaultValue={fact.topic} /></label>
+            <label>{t("Answer")}<textarea name="answer" rows={1} defaultValue={fact.answer} placeholder={t("Not published. A colleague will follow up.")} /></label>
+            <label>{t("Source")}<input name="source_url" type="url" defaultValue={fact.source_url} placeholder="https://" /></label>
+            <span>
+              {fact.source_url && <a href={fact.source_url} target="_blank" rel="noreferrer">{t("Open source")}</a>}
+              <button type="button" onClick={() => setRows(rows.filter((r) => r !== fact))}>{t("Remove")}</button>
+            </span>
+          </div>
+        ))}
+        <button type="button" onClick={() => setRows([...rows, { topic: "", answer: "", source_url: "", id: Math.max(0, ...rows.map((r) => r.id)) + 1 }])}>{t("Add a fact")}</button>
+      </section>
+
+      <section>
+        <h2>{t("Calls")}</h2>
+        <p>{t("Calls are simulated in the browser. No phone rings, whatever you set here.")}</p>
+        <label className={css.tick}><input type="checkbox" name="requests" defaultChecked={call.requests} />{t("List people who asked for a call in the lunch calculator")}</label>
+        <label className={css.tick}><input type="checkbox" name="native_voice" defaultChecked={call.native_voice} />{t("Start with the native voice (about 4 cents per call) instead of the free one")}</label>
+        <div className={css.fields}>
+          <label>{t("First language")}
+            <select name="language" defaultValue={call.languages[0]}><option value="de-DE">Deutsch</option><option value="en-GB">English</option></select>
+          </label>
+          {field("Minutes after the form", "wait_minutes", call.wait_minutes, { inputMode: "numeric" })}
+          {field("Calls from", "from", call.from, { type: "time" })}
+          {field("Calls until", "to", call.to, { type: "time" })}
+        </div>
+      </section>
+
+      <section>
+        <h2>{t("Appointments")}</h2>
+        <p>{t("The times the agent may offer for a demo or tasting. Weekends and public holidays are left out by themselves.")}</p>
+        <div className={css.fields}>
+          {field("Earliest appointment, in working days after the call", "lead_days", calendar.lead_days, { inputMode: "numeric" })}
+          {field("Days to offer from then on", "working_days", calendar.working_days, { inputMode: "numeric" })}
+          {field("Times", "times", calendar.times.join(", "))}
+          {field("Closed days", "closed", calendar.closed.join(", "))}
+        </div>
+      </section>
+
+      <p className={css.save}>
+        <button className={css.primary} disabled={busy}>{busy ? t("Saving…") : t("Save settings")}</button>
+        <span role="status">{!busy && (result.error ? t.stored(result.error) : result.saved && t("Saved."))}</span>
+      </p>
+    </form>
+  );
+}

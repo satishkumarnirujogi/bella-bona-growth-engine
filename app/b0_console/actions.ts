@@ -2,6 +2,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { decide } from "@/builds/b0_console/approvals";
+import { readForm, saveSettings } from "@/builds/b0_console/settings";
 import { requireStaff } from "@/shared/require-staff";
 
 export async function review(ids: string[], approve: boolean, note: string): Promise<void> {
@@ -9,6 +10,21 @@ export async function review(ids: string[], approve: boolean, note: string): Pro
   if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) throw new Error("Bad request");
   await decide(ids, approve === true ? "approved" : "rejected", await reviewer(), String(note ?? "").trim().slice(0, 1000) || null);
   revalidatePath("/b0_console");
+}
+
+/** Next.js hides thrown messages in production, so a mistake in the form comes back as text. */
+export async function save(_before: unknown, form: FormData): Promise<{ saved?: true; error?: string }> {
+  await requireStaff();
+  let settings;
+  try { settings = readForm(form); } catch (error) { return { error: (error as Error).message }; }
+  try {
+    await saveSettings(settings);
+  } catch (error) {
+    console.error("settings not saved", error);
+    return { error: "The settings could not be saved" };
+  }
+  revalidatePath("/b0_console/settings");
+  return { saved: true };
 }
 
 /** The name typed at sign-in. Everyone shares one password, so this is a label and not proof of identity. */
