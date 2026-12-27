@@ -78,15 +78,15 @@ const arbeitsagentur: JobsProvider = {
       wo: city, umkreis: String(radiusKm), angebotsart: "1", zeitarbeit: "false", pav: "false", page: "1", size: "100",
       ...(role && { was: role }), ...(employer && { arbeitgeber: employer }),
     });
-    const out = await json(`https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs?${q}`,
+    const out = await json(`https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs?${q}`,
       { headers: { "X-API-Key": "jobboerse-jobsuche", "User-Agent": AGENT } }, "Arbeitsagentur");
     const site = "https://www.arbeitsagentur.de/jobsuche";
     return {
       total: Number(out.maxErgebnisse ?? 0),
       url: `${site}/suche?${q}`,
-      ads: (out.stellenangebote ?? []).filter((a: any) => a.arbeitgeber && a.refnr).map((a: any) => ({
-        employer: a.arbeitgeber, title: a.titel ?? a.beruf ?? "", url: `${site}/jobdetail/${a.refnr}`,
-        date: String(a.aktuelleVeroeffentlichungsdatum ?? "").slice(0, 10), place: a.arbeitsort?.ort ?? "",
+      ads: (out.ergebnisliste ?? []).filter((a: any) => a.firma && a.referenznummer).map((a: any) => ({
+        employer: a.firma, title: a.stellenangebotsTitel ?? a.hauptberuf ?? "", url: `${site}/jobdetail/${a.referenznummer}`,
+        date: String(a.datumErsteVeroeffentlichung ?? "").slice(0, 10), place: a.stellenlokationen?.[0]?.adresse?.ort ?? "",
       })),
     };
   },

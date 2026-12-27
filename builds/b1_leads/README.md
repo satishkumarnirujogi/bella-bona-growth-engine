@@ -18,6 +18,8 @@ Companies that do not fit stay in `b1_leads.candidate` with the reason.
 Campaign `config` keys it reads: `nearby_towns`, `radius_km`, `city_aliases`, `target_leads` (60), `max_companies` (160).
 Extra keys in the `icp` setting: `single_site_max` (250), `hq_share` (0.4), `signal_max_age_days` (540), `persona_order`.
 
+The job board matches employer names exactly, so the open-jobs signal mostly appears for companies found through a job ad.
+
 Needs `DATABASE_URL_B1_LEADS`, `OPENROUTER_API_KEY` and `FIRECRAWL_API_KEY`. Test with `npm test -w builds/b1_leads` after `npm run db:local`.
 
 Limits: headcount on site is often an estimate (marked as such, with 20% fewer size points). "Canteen not stated" is not proof that there is none. The job board interface of the Bundesagentur für Arbeit is public but not officially documented.

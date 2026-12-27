@@ -263,7 +263,9 @@ async function enrich(ctx: Context, c: Candidate): Promise<string | null> {
   const unique = new Map([...(home ? [home] : []), ...ownPages].map((p) => [p.url.replace(/\/$/, ""), p]));
   const sources: Source[] = [...unique.values()].map((p) => ({ url: p.url, own: true, text: p.text.slice(0, 12_000) }));
   if (!sources.length) return "Website could not be read";
-  if (!sources.some((s) => names(c.name, s.text))) return "Website does not name the company";
+  // Registers and job boards use long legal names, so the first word of the name is enough on their own site.
+  const [first] = companyKey(c.name).split(" ");
+  if (!sources.some((s) => names(c.name, s.text) || (first.length > 3 && names(first, s.text)))) return "Website does not name the company";
   for (const h of hits) {
     const text = `${h.title}\n${h.snippet}`;
     if (!isOwn(h.url) && names(c.name, text)) sources.push({ url: h.url, own: false, text });
@@ -345,7 +347,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
   // Buying signals: job ads, how many jobs are open, benefits, and news.
   const signals: { type: string; title: string; url: string; date: string; data: object }[] =
     c.job_ads.map((ad) => ({ type: ad.type, title: `Job ad: ${ad.title}`, url: ad.url, date: ad.date, data: { place: ad.place } }));
-  const open = await ctx.use.jobs.jobs({ employer: c.name, city: campaign.city, radiusKm: campaign.config.radius_km ?? 25 }).catch(() => null);
+  const open = await ctx.use.jobs.jobs({ employer: c.job_ads[0]?.employer ?? c.name, city: campaign.city, radiusKm: campaign.config.radius_km ?? 25 }).catch(() => null);
   if (open && open.total >= 10 && ctx.vocab.some((v) => v.kind === "signal_type" && v.key === "headcount_growth"))
     signals.push({ type: "headcount_growth", title: `${open.total} open jobs in the area`, url: open.url, date: today(), data: { open_jobs: open.total } });
   const benefit = proven(found.benefits);
