@@ -1,0 +1,157 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import type { Format, Platform } from "@/builds/b3_creative/config";
+import { importResults, newAngle, plan, simulate, unfinished } from "./actions";
+import css from "./creative.module.css";
+
+type Option = { key: string; label: string };
+type Progress = { done: number; total: number; passed: number };
+
+/** Makes ads from briefs, three at a time. One request per ad keeps each within the hosting time limit. */
+function useMaker() {
+  const router = useRouter();
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const fail = (message: string) => setErrors((all) => [...all, message]);
+
+  async function make(getBriefs: () => Promise<{ value?: string[]; error?: string }>) {
+    setErrors([]);
+    setPlanning(true);
+    const answer = await getBriefs().catch((e) => ({ value: undefined, error: String(e) }));
+    setPlanning(false);
+    if (!answer.value) return fail(answer.error ?? "Something went wrong");
+    const waiting = [...answer.value];
+    setProgress({ done: 0, total: waiting.length, passed: 0 });
+    const worker = async () => {
+      for (let id = waiting.shift(); id; id = waiting.shift()) {
+        const result: { passed?: boolean; error?: string } = await fetch(`/b3_creative/make/${id}`, { method: "POST" })
+          .then((r) => r.json()).catch((e) => ({ error: String(e) }));
+        if (result.error) fail(result.error);
+        setProgress((p) => p && { ...p, done: p.done + 1, passed: p.passed + (result.passed ? 1 : 0) });
+        router.refresh();
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    setProgress(null);
+    router.refresh();
+  }
+  const status = planning ? "Writing hooks…" : progress ? `${progress.done} of ${progress.total} made, ${progress.passed} passed the check…` : null;
+  return { make, busy: planning || progress !== null, status, errors };
+}
+
+const Errors = ({ errors }: { errors: string[] }) => errors.map((e, i) => <p key={i} role="alert" className={css.error}>{e}</p>);
+const Select = ({ label, name, options, any }: { label: string; name: string; options: Option[]; any?: string }) => (
+  <label>{label}<select name={name}>{any && <option value="">{any}</option>}{options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
+);
+
+export function Maker({ campaignId, personas, angles, formats, open, hasWinners }: {
+  campaignId: string; personas: Option[]; angles: Option[]; formats: Option[]; open: number; hasWinners: boolean;
+}) {
+  const { make, busy, status, errors } = useMaker();
+  const batch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    make(() => plan(campaignId, { count: Number(data.get("count")), persona: String(data.get("persona")) || undefined, format: (String(data.get("format")) || undefined) as Format | undefined }));
+  };
+  const single = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    make(() => plan(campaignId, {
+      count: 1, persona: String(data.get("persona")), angle: String(data.get("angle")), format: String(data.get("format")) as Format,
+      platform: String(data.get("platform")) as Platform, hook: String(data.get("hook")).trim() || undefined,
+    }));
+  };
+  return (
+    <div className={css.makers}>
+      <form onSubmit={batch} className={css.panel}>
+        <h2>Make a batch</h2>
+        <p>{hasWinners ? "Varies the winners below and tries new ideas with the rest." : "Spreads the ads over all angles, readers and formats."}</p>
+        <div className={css.fields}>
+          <label>How many<input name="count" type="number" min={1} max={60} defaultValue={30} required /></label>
+          <Select label="Reader" name="persona" options={personas} any="All" />
+          <Select label="Format" name="format" options={formats} any="All, mixed" />
+        </div>
+        <button className={css.primary} disabled={busy}>Make batch</button>
+        {open > 0 && !busy && <button type="button" onClick={() => make(() => unfinished(campaignId))}>Finish {open} open {open === 1 ? "brief" : "briefs"}</button>}
+      </form>
+      <form onSubmit={single} className={css.panel}>
+        <h2>Make one from a brief</h2>
+        <div className={css.fields}>
+          <Select label="Reader" name="persona" options={personas} />
+          <Select label="Angle" name="angle" options={angles} />
+          <Select label="Format" name="format" options={formats} />
+          <Select label="Platform" name="platform" options={[{ key: "meta", label: "Meta" }, { key: "linkedin", label: "LinkedIn" }]} />
+          <label className={css.wide}>Hook<input name="hook" maxLength={80} placeholder="Leave empty and the writer finds one" /></label>
+        </div>
+        <button className={css.primary} disabled={busy}>Make ad</button>
+      </form>
+      {status && <p role="status" className={css.status}>{status} Keep this tab open.</p>}
+      <Errors errors={errors} />
+    </div>
+  );
+}
+
+export function Again({ briefId }: { briefId: string }) {
+  const { make, busy, status, errors } = useMaker();
+  return <><button disabled={busy} onClick={() => make(async () => ({ value: [briefId] }))}>{status ? "Making it again…" : "Make it again"}</button><Errors errors={errors} /></>;
+}
+
+function useAction() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
+  async function run(work: () => Promise<{ value?: unknown; error?: string }>, done: (value: unknown) => string) {
+    setBusy(true);
+    const result = await work().catch((e) => ({ value: undefined, error: String(e) }));
+    setBusy(false);
+    setMessage(result.error !== undefined ? { text: result.error, bad: true } : { text: done(result.value), bad: false });
+    router.refresh();
+    return result.error === undefined;
+  }
+  const note = message && <p role={message.bad ? "alert" : "status"} className={message.bad ? css.error : css.status}>{message.text}</p>;
+  return { busy, run, note };
+}
+
+export function Results({ campaignId }: { campaignId: string }) {
+  const { busy, run, note } = useAction();
+  return (
+    <div className={css.bar}>
+      <button disabled={busy} onClick={() => run(() => simulate(campaignId), (n) => `Simulated a week for ${n} ads`)}>Simulate a week</button>
+      <label className={css.file}>Load real results (CSV)
+        <input type="file" accept=".csv,text/csv" disabled={busy} onChange={async (e) => {
+          const input = e.currentTarget;
+          const file = input.files?.[0];
+          if (!file) return;
+          await run(async () => importResults(campaignId, await file.text()), (n) => `Loaded results for ${n} ads`);
+          input.value = "";
+        }} />
+      </label>
+      {note}
+    </div>
+  );
+}
+
+export function AddAngle({ layouts }: { layouts: string[] }) {
+  const { busy, run, note } = useAction();
+  return (
+    <form className={css.panel} onSubmit={async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const text = (name: string) => String(data.get(name));
+      if (await run(() => newAngle({ label: text("label"), idea: text("idea"), look: text("look"), layout: text("layout") }), () => "Added. The next batch uses it.")) form.reset();
+    }}>
+      <h3>Add an angle</h3>
+      <div className={css.fields}>
+        <label>Name<input name="label" required maxLength={60} /></label>
+        <Select label="Design" name="layout" options={layouts.map((l) => ({ key: l, label: l }))} />
+        <label className={css.wide}>Idea<textarea name="idea" required rows={2} placeholder="The story or joke, in two sentences" /></label>
+        <label className={css.wide}>Look of photos<textarea name="look" required rows={2} placeholder="Subject, light, mood" /></label>
+      </div>
+      <button disabled={busy}>Add angle</button>
+      {note}
+    </form>
+  );
+}
