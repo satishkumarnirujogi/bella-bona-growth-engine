@@ -3,6 +3,7 @@ import type { ChatMessage, Costed, SearchProvider, TextProvider } from "../../sh
 import { htmlToPage, type Page } from "./evidence";
 
 export type JobAd = { employer: string; title: string; url: string; date: string; place: string };
+/** No adapter yet: the free boards forbid automated use. A licensed feed can be plugged in here. */
 export interface JobsProvider {
   /** Open job ads around a city, for a role or for one employer. `total` counts all matches. */
   jobs(input: { role?: string; employer?: string; city: string; radiusKm: number }): Promise<{ total: number; ads: JobAd[]; url: string }>;
@@ -11,7 +12,7 @@ export interface PageProvider {
   /** Null when the page cannot or may not be read. */
   read(url: string): Promise<Page | null>;
 }
-export type Providers = { search: SearchProvider; text: TextProvider; jobs: JobsProvider; pages: PageProvider };
+export type Providers = { search: SearchProvider; text: TextProvider; jobs?: JobsProvider; pages: PageProvider };
 
 /** A service failed or is not set up; the work can be tried again later. */
 export class ProviderError extends Error {
@@ -90,27 +91,6 @@ function openrouterText(model: string): TextProvider {
   };
 }
 
-/** The public job board of the German employment agency. Free; the key is the one its own website uses. */
-const arbeitsagentur: JobsProvider = {
-  async jobs({ role, employer, city, radiusKm }) {
-    const q = new URLSearchParams({
-      wo: city, umkreis: String(radiusKm), angebotsart: "1", zeitarbeit: "false", pav: "false", page: "1", size: "100",
-      ...(role && { was: role }), ...(employer && { arbeitgeber: employer }),
-    });
-    const out = await json(`https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v6/jobs?${q}`,
-      { headers: { "X-API-Key": "jobboerse-jobsuche", "User-Agent": AGENT } }, "Arbeitsagentur");
-    const site = "https://www.arbeitsagentur.de/jobsuche";
-    return {
-      total: Number(out.maxErgebnisse ?? 0),
-      url: `${site}/suche?${q}`,
-      ads: (out.ergebnisliste ?? []).filter((a: any) => a.firma && a.referenznummer).map((a: any) => ({
-        employer: a.firma, title: a.stellenangebotsTitel ?? a.hauptberuf ?? "", url: `${site}/jobdetail/${a.referenznummer}`,
-        date: String(a.datumErsteVeroeffentlichung ?? "").slice(0, 10), place: a.stellenlokationen?.[0]?.adresse?.ort ?? "",
-      })),
-    };
-  },
-};
-
 /** Markdown without images and link addresses, which would crowd out the text. */
 const plain = (markdown: string) => markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\n\s*\n+/g, "\n");
 
@@ -141,7 +121,8 @@ function directPages(): PageProvider {
       } catch { /* fall through to Firecrawl */ }
       if (!process.env.FIRECRAWL_API_KEY) return null;
       try {
-        const out = await firecrawl("scrape", { url, formats: ["markdown", "links"], onlyMainContent: false });
+        // One credit a page, and a PDF is billed by its pages, so only the first few are read.
+        const out = await firecrawl("scrape", { url, formats: ["markdown", "links"], onlyMainContent: false, parsers: [{ type: "pdf", maxPages: 3 }] });
         return { url, text: plain(out.data?.markdown ?? ""), links: (out.data?.links ?? []).map((l: string) => ({ url: l, text: "" })) };
       } catch (error) {
         // No credits, a bad key or too many calls is our problem; anything else is a page that cannot be read.
@@ -179,10 +160,10 @@ export function pickProviders(setting: Record<string, Choice>, country: string):
   };
   only("search", "firecrawl");
   only("text", "openrouter");
+  if (setting.jobs?.adapter) throw new Error(`No jobs adapter called "${setting.jobs.adapter}" in the lead engine`);
   return {
     search: firecrawlSearch(country),
     text: openrouterText(setting.text?.model ?? "anthropic/claude-haiku-5.5"),
-    jobs: arbeitsagentur,
     pages: directPages(),
   };
 }
