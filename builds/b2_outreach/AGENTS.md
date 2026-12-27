@@ -12,18 +12,18 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 
 | Setting | Keys | Default |
 | --- | --- | --- |
-| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages` | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English |
+| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar` (`{"first_day_in":7,"working_days":10,"times":["10:00"],"closed":["12-24"]}`), `call_facts` (what the agent may say about us) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
 | `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
 
 A drafted or edited message that is not in English also gets an English reading version (`translate.ts`), saved in the approval `preview` as `english_subject` and `english_body`. The original stays the text that is approved. A failed translation never blocks a draft.
 
-A campaign may set `time_zone` in its config (default `Europe/Berlin`). A new persona is a `core.vocab` row.
+A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"BY"`, for its public holidays) in its config. Without a state, a holiday in any German state counts as closed. A new persona is a `core.vocab` row.
 
 ## What is simulated
 
 - Sending: "Simulate sending" only marks approved messages. No code here can send.
 - The call: it runs in the browser with a person playing the prospect. No phone line is attached. The voices and the languages they speak are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
-- The calendar: `slots.ts` makes up free times.
+- The calendar: `slots.ts` treats every working day in its window as free. A time outside it is noted for a colleague to confirm, never booked.
 
 `check.ts` rejects drafts with numbers, links or facts that are not in the data. It cannot catch every wrong claim, so a person approves each message.
