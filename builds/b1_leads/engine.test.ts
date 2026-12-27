@@ -7,6 +7,7 @@ import { rescore, startRun, step } from "./engine";
 import { companyKey, findAddress, htmlToPage, names, numbersIn, quoted } from "./evidence";
 import { disallowed, ProviderError, type Providers } from "./providers";
 import { score } from "./scoring";
+import { applyView, parseView } from "./view";
 
 const base = "localhost:5432/bb_scratch";
 const sql = postgres(process.env.DATABASE_URL_B1_LEADS ?? `postgresql://b1_leads:local@${base}`, { max: 3 });
@@ -45,6 +46,24 @@ test("a canteen, a stale signal and an estimate each cost points", () => {
   assert.equal(score({ ...good, signals: [{ ...signal, ageDays: 200 }, { ...signal, ageDays: 9999 }] }, weights, icp).total, 75);
   assert.equal(score({ ...good, headcount: { value: 300, isEstimate: true } }, weights, icp).total, 75);
   assert.equal(score({ ...good, contact: { role: "Ansprechpartner", persona: "hr" } }, weights, icp).total, 75);
+});
+
+test("the list sorts and filters, with unknown numbers last", () => {
+  const row = (rank: number, company_name: string, onsite: number | null, canteen: boolean | null) =>
+    ({ rank, score: 100 - rank, company_name, facts: { headcount_onsite: { value: onsite }, has_canteen: { value: canteen } } });
+  const rows = [row(1, "Zeta", 60, null), row(2, "alpha", null, true), row(3, "Österreich", 1200, false), row(4, "Paul", 999, null)];
+  const show = (query: Record<string, string>) => applyView([...rows], parseView(query)).map((r) => r.rank).join("");
+  assert.equal(show({}), "1234");
+  assert.equal(show({ sort: "score", dir: "asc" }), "4321");
+  assert.equal(show({ sort: "company" }), "2341");
+  assert.equal(show({ sort: "company", dir: "desc" }), "1432");
+  assert.equal(show({ sort: "onsite" }), "3412");
+  assert.equal(show({ sort: "onsite", dir: "asc" }), "1432");
+  assert.equal(show({ sort: "canteen" }), "3142");
+  assert.equal(show({ sort: "canteen", dir: "desc" }), "2143");
+  assert.equal(show({ canteen: "unknown", size: "250-999" }), "4");
+  assert.equal(show({ size: "unknown" }), "2");
+  assert.equal(show({ sort: "drop table", dir: "x", size: "7", canteen: "?" }), "1234");
 });
 
 // Two fictional companies; the "model" makes some claims the pages do not support.
