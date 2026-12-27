@@ -481,7 +481,7 @@ const saveFacts = async (sql: Sql | TransactionSql, company: string, facts: Fact
 export async function findEmails(sql: Sql, key: string, log: (line: string) => void = () => {}): Promise<number> {
   const campaign = await loadCampaign(sql, key);
   const leads = await sql`select company_id, company_name, domain from core.v_lead where campaign_id = ${campaign.id} and score is not null and domain is not null order by score desc`;
-  const cached = await sql`select url, body from b1_leads.page_cache where body like '%@%' or body ~* '[(\\[]\\s?[aä]t\\s?[)\\]]'`;
+  const cached = await sql`select url, body from b1_leads.page_cache where body is not null`;
   let found = 0;
   for (const l of leads) {
     const pages = cached.filter((p) => { const host = domainOf(p.url) ?? ""; return host === l.domain || host.endsWith(`.${l.domain}`); }).map((p) => JSON.parse(p.body) as Page);

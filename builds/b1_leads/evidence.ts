@@ -92,8 +92,9 @@ export function generalEmail(company: string, domain: string, pages: Page[]): { 
       const named = local === siteName(host) || words.includes(local);
       if ((rank < 0 && !named) || !sameOwner(host, domain)) return [];
       const kind = /impressum|imprint|legal/i.test(page.url) ? 0 : /kontakt|contact/i.test(page.url) ? 1 : 2;
+      // A brochure may be years old, so a normal page comes first.
       const place = host === domain ? 0 : /\.(de|com)$/.test(host) ? 1 : 2;
-      return [{ email, url: page.url, order: [place === 2 ? 1 : 0, rank < 0 ? GENERAL.length : rank, place, kind, page.url.length] }];
+      return [{ email, url: page.url, order: [place === 2 ? 1 : 0, /\.pdf\b/i.test(page.url) ? 1 : 0, rank < 0 ? GENERAL.length : rank, place, kind, page.url.length] }];
     });
   });
   found.sort((a, b) => a.order.map((n, i) => n - b.order[i]).find((d) => d !== 0) ?? 0);
