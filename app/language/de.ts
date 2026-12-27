@@ -27,6 +27,8 @@ export const ui = {
   "Approve all {n}": "Alle {n} freigeben",
   "Approve": "Freigeben",
   "Reject": "Ablehnen",
+  "German original. This is the text you approve.": "Deutsches Original. Dieser Text wird freigegeben.",
+  "English translation, only for reading": "Englische Übersetzung, nur zum Lesen",
   "What should change": "Was soll sich ändern",
   "What should change?": "Was soll sich ändern?",
   "That did not work. Reload the page and try again.": "Das hat nicht geklappt. Bitte die Seite neu laden und noch einmal versuchen.",

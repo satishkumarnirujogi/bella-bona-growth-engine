@@ -20,11 +20,19 @@ export default async function Page() {
           {group.items.map((item) => (
             <article key={item.id} className={css.card}>
               <h3>{t.stored(item.title)}</h3>
+              {t.lang === "en" && typeof item.preview.english_body === "string" && <p>{t("German original. This is the text you approve.")}</p>}
               <dl>
-                {Object.entries(item.preview).sort((a, b) => String(a[1]).length - String(b[1]).length).map(([key, value]) => value === null || value === "" ? null : (
+                {Object.entries(item.preview).filter(([key]) => !key.startsWith("english_")).sort((a, b) => String(a[1]).length - String(b[1]).length).map(([key, value]) => value === null || value === "" ? null : (
                   <div key={key}><dt>{t.stored(key.replaceAll("_", " "))}</dt><dd>{typeof value === "string" ? (key === "reader" ? t.stored(value) : value) : Array.isArray(value) ? value.join(", ") : JSON.stringify(value)}</dd></div>
                 ))}
               </dl>
+              {t.lang === "en" && typeof item.preview.english_body === "string" && (
+                <aside className={css.translation} lang="en">
+                  <h4>{t("English translation, only for reading")}</h4>
+                  {typeof item.preview.english_subject === "string" && <p><strong>{item.preview.english_subject}</strong></p>}
+                  <p>{item.preview.english_body}</p>
+                </aside>
+              )}
               <Review ids={[item.id]} label={t("Approve")} />
             </article>
           ))}

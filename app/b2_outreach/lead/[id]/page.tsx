@@ -98,6 +98,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               <span className={css[m.status]}>{t.stored(m.status)}</span></h3>
             {m.subject && <p><strong>{m.subject}</strong></p>}
             <p className={css.body}>{m.body.replaceAll("{{name}}", contact?.full_name ?? "")}</p>
+            {t.lang === "en" && m.english_body && (
+              <aside className={css.translation} lang="en">
+                <h4>{t("English translation, only for reading")}</h4>
+                {m.english_subject && <p><strong>{m.english_subject}</strong></p>}
+                <p>{m.english_body.replaceAll("{{name}}", contact?.full_name ?? "")}</p>
+              </aside>
+            )}
             {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
             {m.facts_used.length > 0 && <small className={css.sources}>{t("Based on:")} {m.facts_used.map((ref, i) => {
               const fact = known.find((k) => k.ref === ref);
