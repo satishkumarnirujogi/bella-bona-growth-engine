@@ -146,7 +146,7 @@ Needs PostgreSQL 16 or newer. The tests run on PostgreSQL 16 and 17 as an ordina
 **On Supabase and Vercel:**
 
 1. Run `supabase/migrations/` in name order as the database owner, then `supabase/sample_data.sql` so that every build has fictional leads to work on. `supabase/remove_sample_data.sql` takes them out again.
-2. Give each build role a login, once, in the SQL editor and never in a file: `alter role b1_leads login password '...';`
+2. Run `supabase/set_logins.sql` in the SQL editor. It gives each build a password and prints the environment variables.
 3. Put each connection string in its own variable (see `.env.example`). On Supabase use the transaction pooler; the user name is `<build>.<project ref>`. Turn prepared statements off in the client.
 4. Set `CONSOLE_PASSWORD`. Without it, a deployed app refuses everything except the lead magnet.
 5. Do not add `core` or build schemas to Supabase's exposed API schemas.
