@@ -1,7 +1,7 @@
 // The lead engine. One run = many short steps; core.run.cursor and b1_leads.candidate say what is left,
 // so a run survives time limits and crashes, and any caller (page, schedule, command line) can continue it.
 import type { Sql, TransactionSql } from "postgres";
-import { companyKey, domainOf, excerpt, findAddress, generalEmail, names, numbersIn, quoted, squash, type Page } from "./evidence";
+import { companyKey, domainOf, excerpt, findAddress, generalEmail, linkedinPage, names, numbersIn, quoted, squash, type Page } from "./evidence";
 import { ProviderError, type JobAd, type Providers } from "./providers";
 import { score, vague, type Icp, type Weights } from "./scoring";
 
@@ -418,6 +418,9 @@ Report only what a source states. Every "quote" must be copied word for word fro
   facts.push(lunch ? { key: "lunch_solution", value: lunch.description, confidence: 0.7, url: lunch.url, note: lunch.quote } : { key: "lunch_solution", value: null, confidence: 0.5, note: looked });
 
   facts.push(emailFact(c.name, domain, [...unique.values()]));
+  // The key comes with another build's migration, so a database without it still works.
+  const linkedin = ctx.vocab.some((v) => v.kind === "fact_key" && v.key === "linkedin_page") ? linkedinPage(c.name, [...unique.values()]) : null;
+  if (linkedin) facts.push({ key: "linkedin_page", value: linkedin.url, confidence: 0.9, url: linkedin.source, note: "Linked from the company's own website" });
 
   // Buying signals: job ads, how many jobs are open, benefits, and news.
   const signals: { type: string; title: string; url: string; date: string; data: object }[] =
