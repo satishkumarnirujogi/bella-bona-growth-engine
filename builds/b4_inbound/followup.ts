@@ -7,7 +7,7 @@ import type { Saved } from "./submit";
 import { euro, texts, type Lang } from "./texts";
 
 /** Gmail by default. The "providers" setting can name another SMTP server: {"email":{"host":"...","port":465}}. */
-function smtp(setting: { host?: string; port?: number } | null): EmailProvider | null {
+function smtp(setting: { host?: string; port?: number } | null, fromName: string): EmailProvider | null {
   const { SMTP_USER: user, SMTP_PASSWORD: pass } = process.env;
   if (!user || !pass) return null;
   const port = setting?.port ?? 465;
@@ -17,7 +17,7 @@ function smtp(setting: { host?: string; port?: number } | null): EmailProvider |
   });
   return {
     async send({ to, subject, text }) {
-      const sent = await transport.sendMail({ from: user, to: { name: "", address: to }, subject, text });
+      const sent = await transport.sendMail({ from: { name: fromName, address: user }, to: { name: "", address: to }, subject, text });
       return { value: { messageId: sent.messageId }, costUsd: 0, model: "smtp" };
     },
   };
@@ -47,13 +47,13 @@ export async function sendProposal(submissionId: string): Promise<void> {
 
   const finish = (status: string) =>
     sql`update b4_inbound.submission set email_status = ${status}, email_at = now() where id = ${submissionId}`;
-  const mailer = smtp(row.provider);
+  const t = texts[row.language].mail;
+  const mailer = smtp(row.provider, t.from);
   if (!mailer) {
     await finish("not_configured");
     return;
   }
 
-  const t = texts[row.language].mail;
   const { chosen, rule } = row.result;
   let failure: string | null = null;
   try {
