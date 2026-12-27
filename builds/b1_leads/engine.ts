@@ -1,7 +1,7 @@
 // The lead engine. One run = many short steps; core.run.cursor and b1_leads.candidate say what is left,
 // so a run survives time limits and crashes, and any caller (page, schedule, command line) can continue it.
 import type { Sql, TransactionSql } from "postgres";
-import { companyKey, domainOf, excerpt, findAddress, names, numbersIn, quoted, squash, type Page } from "./evidence";
+import { companyKey, domainOf, excerpt, findAddress, generalEmail, names, numbersIn, quoted, squash, type Page } from "./evidence";
 import { ProviderError, type JobAd, type Providers } from "./providers";
 import { score, vague, type Icp, type Weights } from "./scoring";
 
@@ -12,6 +12,7 @@ type Ad = JobAd & { type: string };
 type Candidate = { id: string; name: string; domain: string | null; job_ads: Ad[]; found_at: string | null; article: string | null };
 type Task = { kind: "web" | "job"; query: string; signalType: string | null };
 type Cursor = { tasks: Task[]; next: number; maxCompanies: number; targetLeads: number };
+type Fact = { key: string; value: any; confidence: number; estimate?: boolean; url?: string; note?: string };
 type Source = { url: string; text: string; own: boolean };
 type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[] };
 type Pick = (setting: any, country: string) => Providers;
@@ -389,7 +390,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
   // Several numbers may be stated; the most common reading is that the newest is the largest.
   const largest = (scope: string) => counts.filter((h) => h.scope === scope).sort((a, b) => b.number - a.number)[0];
   const site = largest("site"), total = largest("total");
-  const facts: { key: string; value: any; confidence: number; estimate?: boolean; url?: string; note?: string }[] = [];
+  const facts: Fact[] = [];
   if (total) facts.push({ key: "headcount_total", value: total.number, confidence: 0.8, url: total.url, note: total.quote });
   let headcount = 0;
   if (site) {
@@ -415,6 +416,8 @@ Report only what a source states. Every "quote" must be copied word for word fro
   const looked = `Looked at ${sources.length} pages, not stated`;
   facts.push(canteen ? { key: "has_canteen", value: canteen.has_canteen, confidence: 0.8, url: canteen.url, note: canteen.quote } : { key: "has_canteen", value: null, confidence: 0.5, note: looked });
   facts.push(lunch ? { key: "lunch_solution", value: lunch.description, confidence: 0.7, url: lunch.url, note: lunch.quote } : { key: "lunch_solution", value: null, confidence: 0.5, note: looked });
+
+  facts.push(emailFact(c.name, domain, [...unique.values()]));
 
   // Buying signals: job ads, how many jobs are open, benefits, and news.
   const signals: { type: string; title: string; url: string; date: string; data: object }[] =
@@ -447,13 +450,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
     const [{ id: company }] = await tx`select core.ensure_company(${c.name}, ${domain}, ${address.city}) as id`;
     await tx`update core.company set name = ${c.name}, website = ${`https://${domain}`}, street = ${address.street}, postal_code = ${address.postal_code},
       city = ${address.city}, industry = ${found.industry} where id = ${company}`;
-    for (const f of facts) {
-      const value = f.value === null ? null : tx.json(f.value);
-      await tx`insert into core.fact (company_id, key, value, confidence, is_estimate, source_url, note)
-        select ${company}, ${f.key}, ${value}::jsonb, ${f.confidence}, ${f.estimate ?? false}, ${f.url ?? null}, ${f.note ?? null}
-        where not exists (select 1 from core.fact where company_id = ${company} and key = ${f.key}
-          and value is not distinct from ${value}::jsonb and source_url is not distinct from ${f.url ?? null})`;
-    }
+    await saveFacts(tx, company, facts);
     await saveSignals(tx, company, signals);
     if (person)
       await tx`insert into core.contact (company_id, full_name, role_title, persona, is_decision_maker, source_kind, source_url)
@@ -462,6 +459,38 @@ Report only what a source states. Every "quote" must be copied word for word fro
     await tx`select core.ensure_lead(${campaign.id}, ${company}, ${tx.json({ channel: "lead_engine", run_id: ctx.run, found_at: c.found_at })})`;
   });
   return null;
+}
+
+function emailFact(company: string, domain: string, pages: Page[]): Fact {
+  const found = generalEmail(company, domain, pages);
+  return found ? { key: "general_email", value: found.email, confidence: 0.9, url: found.url }
+    : { key: "general_email", value: null, confidence: 0.5, note: `Looked at ${pages.length} pages, not stated` };
+}
+
+const saveFacts = async (sql: Sql | TransactionSql, company: string, facts: Fact[]) => {
+  for (const f of facts) {
+    const value = f.value === null ? null : sql.json(f.value);
+    await sql`insert into core.fact (company_id, key, value, confidence, is_estimate, source_url, note)
+      select ${company}, ${f.key}, ${value}::jsonb, ${f.confidence}, ${f.estimate ?? false}, ${f.url ?? null}, ${f.note ?? null}
+      where not exists (select 1 from core.fact where company_id = ${company} and key = ${f.key}
+        and value is not distinct from ${value}::jsonb and source_url is not distinct from ${f.url ?? null})`;
+  }
+};
+
+/** Looks for the general email address of every lead in the pages already saved. Reads nothing from the web and costs nothing. */
+export async function findEmails(sql: Sql, key: string, log: (line: string) => void = () => {}): Promise<number> {
+  const campaign = await loadCampaign(sql, key);
+  const leads = await sql`select company_id, company_name, domain from core.v_lead where campaign_id = ${campaign.id} and score is not null and domain is not null order by score desc`;
+  const cached = await sql`select url, body from b1_leads.page_cache where body is not null`;
+  let found = 0;
+  for (const l of leads) {
+    const pages = cached.filter((p) => { const host = domainOf(p.url) ?? ""; return host === l.domain || host.endsWith(`.${l.domain}`); }).map((p) => JSON.parse(p.body) as Page);
+    const fact = emailFact(l.company_name, l.domain, pages);
+    await saveFacts(sql, l.company_id, [fact]);
+    if (fact.value) found++;
+    log(`${l.company_name}: ${fact.value ?? "not found"} ${fact.url ?? ""}`);
+  }
+  return found;
 }
 
 const saveSignals = async (sql: Sql | TransactionSql, company: string, signals: { type: string; title: string; url: string; date: string; data: object }[]) => {
