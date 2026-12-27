@@ -43,7 +43,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
         ads: passed.length, angles: new Set(passed.map((a) => a.angle)).size, formats: new Set(passed.map((a) => a.format)).size, cost: t.usd(sum.cost, 2),
       })}</p>
 
-      <Maker campaignId={campaign.id} personas={ctx.personas} angles={ctx.angles} open={sum.open} hasWinners={winners.length > 0}
+      <Maker campaignId={campaign.id} personas={ctx.personas} angles={ctx.angles} open={sum.open} hasWinners={winners.length > 0} limits={ctx.kit.batch} mix={ctx.kit.mix} costs={ctx.kit.cost_usd}
         formats={FORMATS.map((f) => ({ key: f, label: t(FORMAT_LABEL[f]) }))} />
 
       <section id="ads">

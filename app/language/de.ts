@@ -186,9 +186,13 @@ export const ui = {
   "How many": "Anzahl",
   "All, mixed": "Alle, gemischt",
   "Both": "Beide",
-  "Choose how many each": "Anzahl je Zielgruppe wählen",
-  "Ads per reader": "Anzeigen je Zielgruppe",
-  "{n} ads in total. A batch has 1 to 60.": "{n} Anzeigen insgesamt. Eine Serie hat 1 bis 60.",
+  "Maximum ads": "Höchstzahl Anzeigen",
+  "Type {n}": "Typ {n}",
+  "Add another type": "Weiteren Typ hinzufügen",
+  "Remove": "Entfernen",
+  "Remove type {n}": "Typ {n} entfernen",
+  "{n} of {max} ads, about {cost}": "{n} von {max} Anzeigen, ungefähr {cost}",
+  "{n} ads are more than your maximum of {max}. Lower a number or raise the maximum.": "{n} Anzeigen sind mehr als deine Höchstzahl von {max}. Bitte eine Anzahl senken oder die Höchstzahl erhöhen.",
   "Make batch": "Serie erstellen",
   "Finish 1 open brief": "1 offenes Briefing fertigstellen",
   "Finish {n} open briefs": "{n} offene Briefings fertigstellen",
@@ -366,8 +370,6 @@ export const stored: Record<string, string> = {
   "This campaign does not exist": "Diese Kampagne gibt es nicht",
   "This brief does not exist": "Dieses Briefing gibt es nicht",
   "This design does not exist": "Dieses Design gibt es nicht",
-  "A batch has 1 to 60 ads": "Eine Serie hat 1 bis 60 Anzeigen",
-  "The ads per reader must add up to the size of the batch": "Die Anzeigen je Zielgruppe müssen zusammen die Größe der Serie ergeben",
   "An angle needs a name, an idea and a look": "Eine Idee braucht einen Namen, eine Beschreibung und einen Look",
   "There is already an angle with this name": "Es gibt schon eine Idee mit diesem Namen",
 
@@ -427,6 +429,8 @@ export const stored: Record<string, string> = {
 
 /** The same for texts with changing parts. The first match counts, so the most general ones come last. */
 export const templates: Record<string, string> = {
+  "A batch has 1 to {n} types of ads": "Eine Serie hat 1 bis {n} Typen von Anzeigen",
+  "A batch has 1 to {n} ads": "Eine Serie hat 1 bis {n} Anzeigen",
   "Group of {n} people, number at this site not found": "Gruppe mit {n} Mitarbeitenden, Zahl an diesem Standort nicht gefunden",
   "About {n} people on site: ideal size (estimate, {off}% off)": "Etwa {n} Personen vor Ort: ideale Größe (Schätzung, {off} % Abzug)",
   "About {n} people on site: at the small end (estimate, {off}% off)": "Etwa {n} Personen vor Ort: eher klein (Schätzung, {off} % Abzug)",

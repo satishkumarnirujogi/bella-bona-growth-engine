@@ -40,15 +40,15 @@ test("winners get variations that change one thing, the rest explores", () => {
   assert.ok(varied.some((s) => s.format !== "static") && varied.some((s) => s.persona.key !== "hr"));
 });
 
-test("ads per reader are exact, also when winners are varied", () => {
-  const readers = { office_manager: 12, hr: 10, facility_manager: 0, finance: 5, ceo: 2, procurement: 1 };
-  const w = (key: string, persona: string) => past({ key, angle: key, persona });
-  for (const winners of [[], [w("a1", "ceo"), w("a2", "facility_manager"), w("a3", "hr")]]) {
-    const slots = pickSlots({ count: 30, angles, personas, kit, past: winners, winners, readers });
-    assert.equal(slots.length, 30);
-    for (const [key, count] of Object.entries(readers)) assert.equal(slots.filter((s) => s.persona.key === key).length, count, key);
-    assert.equal(slots.some((s) => s.winner), winners.length > 0);
-  }
+test("types in one batch keep their own number, reader and format, and do not repeat each other", () => {
+  const hr = personas.filter((p) => p.key === "hr");
+  const first = pickSlots({ count: 10, angles, personas: hr, kit, past: [], winners: [], formats: ["static"] });
+  const second = pickSlots({ count: 5, angles, personas: hr, kit, past: [], winners: [], formats: ["static"], already: first });
+  const third = pickSlots({ count: 6, angles, personas, kit, past: [], winners: [past({ key: "w1" })], already: [...first, ...second] });
+  assert.deepEqual([first.length, second.length, third.length], [10, 5, 6]);
+  assert.ok([...first, ...second].every((s) => s.persona.key === "hr" && s.format === "static"));
+  assert.ok(second.filter((s) => first.some((f) => f.angle.key === s.angle.key)).length <= 1); // 14 angles allow images
+  assert.equal(third.filter((s) => s.winner).length, 4);
 });
 
 test("shares add up to the count", () => {
