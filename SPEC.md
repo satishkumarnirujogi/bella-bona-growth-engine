@@ -36,6 +36,7 @@ The tables in `supabase/migrations/*_core.sql` are the source of truth for colum
 9. **Keep personal data out of events**, `summary` fields, logs and run stats. Pass ids. If your table holds personal data, reference `core.contact (id) on delete cascade`, so that erasing a person works.
 10. **The browser never talks to the database.** Only server code does, through `db("<build>")` from `shared/db.ts`, and secrets stay in environment variables.
 11. **Only the lead magnet is public.** `proxy.ts` asks for `CONSOLE_PASSWORD` on every path outside `/b4_inbound`. Also call `requireStaff()` from `shared/require-staff.ts` first in every server action and route handler that is not public, because a server action can be reached from any path.
+12. **Show every page in German and English.** Write staff texts as `t("English text")` and add the German to `app/language/de.ts`; a missing text fails the type check. `t` comes from `getT()` (`app/language/server.ts`) or `useT()` (`app/language/client.tsx`). Wrap text from the database in `t.stored()`. Keep saving English. Public pages use `LanguageLinks` and set no cookie.
 
 ## 3. Changing things safely
 

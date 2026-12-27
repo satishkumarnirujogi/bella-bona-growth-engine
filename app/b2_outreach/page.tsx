@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getT } from "@/app/language/server";
 import { position, sql } from "@/builds/b2_outreach/context";
 import { DraftAll, SyncEvents } from "./controls";
 import css from "./outreach.module.css";
@@ -12,6 +13,7 @@ type Row = {
 };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
+  const t = await getT();
   const db = sql();
   const campaigns = await db<{ id: string; key: string; city: string; top_n: number }[]>`
     select id, key, city, coalesce((core.get_setting(id, 'outreach')->>'top_n')::int, 10) as top_n
@@ -19,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       coalesce(config->>'is_sample', 'false'), created_at desc`;
   const wanted = (await searchParams).campaign;
   const campaign = campaigns.find((c) => c.key === wanted) ?? campaigns[0];
-  if (!campaign) return <main><h1>Outreach</h1><p>There is no active campaign yet.</p></main>;
+  if (!campaign) return <main><h1>{t("Outreach")}</h1><p>{t("There is no active campaign yet.")}</p></main>;
   const rows = await db<Row[]>`
     select v.lead_id, v.company_name, ${position()} as rank, v.score::float as score, st.label as stage, v.next_step, v.next_step_at,
            (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = v.lead_id) as messages,
@@ -34,32 +36,32 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   return (
     <main className={css.page}>
       <SyncEvents />
-      <p className={css.notice}>Simulation. Nothing on these pages can send a message or call a real number.</p>
-      <h1>Outreach</h1>
-      <nav className={css.tabs} aria-label="City">
+      <p className={css.notice}>{t("Simulation. Nothing on these pages can send a message or call a real number.")}</p>
+      <h1>{t("Outreach")}</h1>
+      <nav className={css.tabs} aria-label={t("City")}>
         {campaigns.map((c) => (
           <Link key={c.id} href={`/b2_outreach?campaign=${c.key}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>
         ))}
       </nav>
-      {rows.length === 0 ? <p>No companies here yet. The lead engine adds them.</p> : (
+      {rows.length === 0 ? <p>{t("No companies here yet. The lead engine adds them.")}</p> : (
         <>
           <div className={css.bar}>
             <DraftAll campaignId={campaign.id} missing={missing} topN={campaign.top_n} />
-            <Link href="/b0_console">Approve drafts</Link>
-            <a href={`/b2_outreach/export?campaign=${campaign.key}`}>Download sequences</a>
+            <Link href="/b0_console">{t("Approve drafts")}</Link>
+            <a href={`/b2_outreach/export?campaign=${campaign.key}`}>{t("Download sequences")}</a>
           </div>
           <div className={css.scroll}>
             <table>
-              <thead><tr><th>#</th><th>Company</th><th>Score</th><th>Status</th><th>Drafts approved</th><th>Next step</th></tr></thead>
+              <thead><tr><th>#</th><th>{t("Company")}</th><th>{t("Score")}</th><th>{t("Status")}</th><th>{t("Drafts approved")}</th><th>{t("Next step")}</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.lead_id}>
                     <td>{r.rank}</td>
                     <td><Link href={`/b2_outreach/lead/${r.lead_id}`}>{r.company_name}</Link></td>
                     <td>{r.score ?? "–"}</td>
-                    <td>{r.stage}</td>
-                    <td>{r.messages ? `${r.approved} of ${r.messages}` : "–"}</td>
-                    <td>{r.next_step ?? "–"}{r.next_step_at && <small className={css.when}>{showTime(r.next_step_at)}</small>}</td>
+                    <td>{t.stored(r.stage)}</td>
+                    <td>{r.messages ? t("{done} of {all}", { done: r.approved, all: r.messages }) : "–"}</td>
+                    <td>{r.next_step ? t.stored(r.next_step) : "–"}{r.next_step_at && <small className={css.when}>{t.date(r.next_step_at, WHEN)}</small>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -71,5 +73,4 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   );
 }
 
-const showTime = (date: Date) =>
-  date.toLocaleString("en-GB", { timeZone: "Europe/Berlin", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const WHEN = { timeZone: "Europe/Berlin", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;

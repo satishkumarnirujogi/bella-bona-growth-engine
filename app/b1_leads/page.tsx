@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getT } from "@/app/language/server";
 import { db } from "@/shared/db";
 import { requireStaff } from "@/shared/require-staff";
 import { readLeads } from "@/builds/b1_leads/csv";
@@ -17,11 +18,12 @@ function Source({ url, children }: { url?: string | null; children: React.ReactN
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
   await requireStaff();
+  const t = await getT();
   const sql = db("b1_leads");
   const campaigns = await sql`select id, key, city from core.campaign where active and not coalesce((config->>'is_sample')::boolean, false) order by created_at`;
   const wanted = (await searchParams).campaign;
   const campaign = campaigns.find((c) => c.key === wanted) ?? campaigns[0];
-  if (!campaign) return <main><h1>Lead engine</h1><p>There is no active city yet. Add one in the console.</p></main>;
+  if (!campaign) return <main><h1>{t("Lead engine")}</h1><p>{t("There is no active city yet. Add one in the console.")}</p></main>;
 
   const [leads, turnedDown, [run], [weights], vocab] = await Promise.all([
     readLeads(sql, campaign.id),
@@ -34,29 +36,31 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
 
   return (
     <main className={styles.page}>
-      <h1>Companies in {campaign.city}</h1>
-      <nav className={styles.cities} aria-label="City">
+      <h1>{t("Companies in {city}", { city: campaign.city })}</h1>
+      <nav className={styles.cities} aria-label={t("City")}>
         {campaigns.map((c) => (
           <Link key={c.key} href={`/b1_leads?campaign=${encodeURIComponent(c.key)}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>
         ))}
       </nav>
       <Controls key={campaign.key} campaign={campaign.key} running={run?.status === "running"} />
       <p>
-        Companies that fit: {leads.length}. Turned down: {turnedDown.length}.
-        {run && <> Last run: {new Date(run.started_at).toLocaleString("en-GB", { timeZone: "Europe/Berlin" })}, {run.stats.searches ?? 0} web searches, {run.stats.pages ?? 0} pages, ${run.cost_usd.toFixed(3)} for AI.</>}
+        {t("Companies that fit: {fit}. Turned down: {out}.", { fit: leads.length, out: turnedDown.length })}
+        {run && " " + t("Last run: {time}, {searches} web searches, {pages} pages, {cost} for AI.", {
+          time: t.date(new Date(run.started_at), { timeZone: "Europe/Berlin" }), searches: run.stats.searches ?? 0, pages: run.stats.pages ?? 0, cost: t.usd(run.cost_usd, 3),
+        })}
       </p>
-      {run?.status === "running" && run.error && <p role="alert">The run stopped at a problem and can be continued: {run.error}</p>}
+      {run?.status === "running" && run.error && <p role="alert">{t("The run stopped at a problem and can be continued: {error}", { error: t.stored(run.error) })}</p>}
 
       <details className={styles.details}>
-        <summary>How the score works</summary>
-        <p>A company can reach {Object.values(weights.value as Record<string, number>).reduce((a, b) => a + b, 0)} points:</p>
-        <ul>{Object.entries(weights.value as Record<string, number>).map(([key, max]) => <li key={key}>{key.replaceAll("_", " ")}: up to {max}</li>)}</ul>
-        <p>Points per signal, halved after 90 days or without a date: {vocab.map((v) => `${v.label} ${v.config.points ?? 0}`).join(", ")}.</p>
+        <summary>{t("How the score works")}</summary>
+        <p>{t("A company can reach {n} points:", { n: Object.values(weights.value as Record<string, number>).reduce((a, b) => a + b, 0) })}</p>
+        <ul>{Object.entries(weights.value as Record<string, number>).map(([key, max]) => <li key={key}>{t("{part}: up to {max}", { part: t.stored(key.replaceAll("_", " ")), max })}</li>)}</ul>
+        <p>{t("Points per signal, halved after 90 days or without a date: {list}.", { list: vocab.map((v) => `${t.stored(v.label)} ${v.config.points ?? 0}`).join(", ") })}</p>
       </details>
 
       <div className={styles.scroll}>
         <table>
-          <thead><tr><th>#</th><th>Score</th><th>Company</th><th>On site</th><th>Canteen</th><th>Decision-maker</th><th>Signals and reasons</th></tr></thead>
+          <thead><tr><th>#</th><th>{t("Score")}</th><th>{t("Company")}</th><th>{t("On site")}</th><th>{t("Canteen")}</th><th>{t("Decision-maker")}</th><th>{t("Signals and reasons")}</th></tr></thead>
           <tbody>
             {leads.map((l) => {
               const size = l.facts.headcount_onsite, canteen = l.facts.has_canteen;
@@ -64,15 +68,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                 <tr key={l.domain ?? l.company_name}>
                   <td className={styles.number}>{l.rank}</td>
                   <td className={`${styles.number} ${styles.score}`}>{l.score ?? "–"}</td>
-                  <td><Source url={l.website}>{l.company_name}</Source><div className={styles.muted}>{l.industry}<br />{l.street}, {l.postal_code} {l.city}</div></td>
-                  <td className={styles.number} title={size?.note ?? undefined}><Source url={size?.source_url}>{size?.is_estimate ? "≈ " : ""}{size?.value ?? "?"}</Source></td>
-                  <td><Source url={canteen?.source_url}>{canteen?.value === true ? "Yes" : canteen?.value === false ? "No" : "Not stated"}</Source></td>
-                  <td>{l.full_name ? <Source url={l.contact_source}>{l.full_name}</Source> : "Not found"}<div className={styles.muted}>{l.role_title}</div></td>
+                  <td><Source url={l.website}>{l.company_name}</Source><div className={styles.muted}>{l.industry && t.stored(l.industry)}<br />{l.street}, {l.postal_code} {l.city}</div></td>
+                  <td className={styles.number} title={size?.note ? t.stored(size.note) : undefined}><Source url={size?.source_url}>{size?.is_estimate ? "≈ " : ""}{size?.value ?? "?"}</Source></td>
+                  <td><Source url={canteen?.source_url}>{canteen?.value === true ? t("Yes") : canteen?.value === false ? t("No") : t("Not stated")}</Source></td>
+                  <td>{l.full_name ? <Source url={l.contact_source}>{l.full_name}</Source> : t("Not found")}<div className={styles.muted}>{l.role_title}</div></td>
                   <td>
                     <details className={styles.details}>
-                      <summary>{[...new Set((l.signals as Signal[]).map((s) => label.get(s.type) ?? s.type))].join(", ") || "No signal"}</summary>
-                      <ul>{(l.signals as Signal[]).map((s) => <li key={s.type + s.source_url}><Source url={s.source_url}>{s.title}</Source> <span className={styles.muted}>{s.observed_at}</span></li>)}</ul>
-                      <ul>{((l.score_breakdown ?? []) as Part[]).map((p) => <li key={p.key}>{p.points} of {p.max}: {p.reason}</li>)}</ul>
+                      <summary>{[...new Set((l.signals as Signal[]).map((s) => t.stored(label.get(s.type) ?? s.type)))].join(", ") || t("No signal")}</summary>
+                      <ul>{(l.signals as Signal[]).map((s) => <li key={s.type + s.source_url}><Source url={s.source_url}>{t.stored(s.title)}</Source> <span className={styles.muted}>{s.observed_at}</span></li>)}</ul>
+                      <ul>{((l.score_breakdown ?? []) as Part[]).map((p) => <li key={p.key}>{t("{points} of {max}: {reason}", { points: t.number(p.points), max: p.max, reason: p.key === "signals" ? p.reason.split(", ").map(t.stored).join(", ") : t.stored(p.reason) })}</li>)}</ul>
                     </details>
                   </td>
                 </tr>
@@ -83,8 +87,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       </div>
 
       <details className={styles.details}>
-        <summary>Turned down ({turnedDown.length})</summary>
-        <ul>{turnedDown.map((c) => <li key={c.name}>{c.name}: {c.reason}</li>)}</ul>
+        <summary>{t("Turned down ({n})", { n: turnedDown.length })}</summary>
+        <ul>{turnedDown.map((c) => <li key={c.name}>{c.name}: {c.reason && t.stored(c.reason)}</li>)}</ul>
       </details>
     </main>
   );

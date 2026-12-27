@@ -1,30 +1,34 @@
 import Link from "next/link";
+import { getT } from "@/app/language/server";
 import { BUILDS, db, type Build } from "@/shared/db";
 
 export const dynamic = "force-dynamic";
 
-async function check(build: Build) {
+type T = Awaited<ReturnType<typeof getT>>;
+
+async function check(build: Build, t: T) {
   try {
     const [row] = await db(build)<{ login: string; label: string; leads: number }[]>`
       select current_user as login,
              (select label from core.vocab where kind = 'build' and key = ${build}) as label,
              (select count(*)::int from core.v_lead) as leads`;
-    if (row.login !== build) return { build, label: row.label, status: `Wrong login: ${row.login}` };
-    return { build, label: row.label, status: `Connected, sees ${row.leads} leads` };
+    if (row.login !== build) return { build, label: t.stored(row.label), status: t("Wrong login: {login}", { login: row.login }) };
+    return { build, label: t.stored(row.label), status: t("Connected, sees {n} leads", { n: row.leads }) };
   } catch (error) {
     console.error(`${build}: database check failed`, error);
-    return { build, label: build, status: "Not connected (see the server log)" };
+    return { build, label: build, status: t("Not connected (see the server log)") };
   }
 }
 
 export default async function Home() {
-  const builds = await Promise.all(BUILDS.map(check));
+  const t = await getT();
+  const builds = await Promise.all(BUILDS.map((build) => check(build, t)));
   return (
     <main>
-      <h1>Growth engine</h1>
+      <h1>{t("Growth engine")}</h1>
       <table>
         <thead>
-          <tr><th>Build</th><th>Database</th></tr>
+          <tr><th>{t("Build")}</th><th>{t("Database")}</th></tr>
         </thead>
         <tbody>
           {builds.map(({ build, label, status }) => (

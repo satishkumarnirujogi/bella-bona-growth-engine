@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
+import { useT } from "@/app/language/client";
 import { draft, edit, listLeadsToDraft, send, syncEvents } from "./actions";
 import css from "./outreach.module.css";
 
@@ -14,6 +15,7 @@ export function SyncEvents() {
 }
 
 export function DraftAll({ campaignId, missing, topN }: { campaignId: string; missing: number; topN: number }) {
+  const t = useT();
   const router = useRouter();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -42,13 +44,13 @@ export function DraftAll({ campaignId, missing, topN }: { campaignId: string; mi
     router.refresh();
   }
 
-  if (missing === 0 && !progress && !errors.length) return <span>All top {topN} have drafts</span>;
+  if (missing === 0 && !progress && !errors.length) return <span>{t("All top {n} have drafts", { n: topN })}</span>;
   return (
     <>
       <button className={css.primary} onClick={run} disabled={progress !== null}>
-        {progress ? `Written ${progress.done} of ${progress.total}…` : `Write drafts for the top ${topN}`}
+        {progress ? t("Written {done} of {total}…", progress) : t("Write drafts for the top {n}", { n: topN })}
       </button>
-      {errors.map((e, i) => <p key={i} role="alert" className={css.error}>{e}</p>)}
+      {errors.map((e, i) => <p key={i} role="alert" className={css.error}>{t.stored(e)}</p>)}
     </>
   );
 }
@@ -69,49 +71,52 @@ function useAction() {
 }
 
 export function DraftOne({ leadId, persona, personas, hasDraft }: { leadId: string; persona: string; personas: { key: string; label: string }[]; hasDraft: boolean }) {
+  const t = useT();
   const { busy, error, run } = useAction();
   const [chosen, setChosen] = useState(persona);
   return (
     <div className={css.bar}>
-      <label>Write for <select value={chosen} onChange={(e) => setChosen(e.target.value)} disabled={busy}>
-        {personas.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+      <label>{t("Write for")} <select value={chosen} onChange={(e) => setChosen(e.target.value)} disabled={busy}>
+        {personas.map((p) => <option key={p.key} value={p.key}>{t.stored(p.label)}</option>)}
       </select></label>
-      <button onClick={() => run(() => draft(leadId, chosen))} disabled={busy}>{busy ? "Writing…" : hasDraft ? "Rewrite" : "Write drafts"}</button>
-      {error && <p role="alert" className={css.error}>{error}</p>}
+      <button onClick={() => run(() => draft(leadId, chosen))} disabled={busy}>{busy ? t("Writing…") : hasDraft ? t("Rewrite") : t("Write drafts")}</button>
+      {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
     </div>
   );
 }
 
 export function SendButton({ leadId, ready, sent }: { leadId: string; ready: boolean; sent: boolean }) {
+  const t = useT();
   const { busy, error, run } = useAction();
-  if (sent) return <p className={css.good}>Marked as sent (simulation)</p>;
+  if (sent) return <p className={css.good}>{t("Marked as sent (simulation)")}</p>;
   return (
     <div className={css.bar}>
-      <button onClick={() => run(() => send(leadId))} disabled={!ready || busy}>Simulate sending</button>
-      {!ready && <span>Locked until every message is approved</span>}
-      {error && <p role="alert" className={css.error}>{error}</p>}
+      <button onClick={() => run(() => send(leadId))} disabled={!ready || busy}>{t("Simulate sending")}</button>
+      {!ready && <span>{t("Locked until every message is approved")}</span>}
+      {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
     </div>
   );
 }
 
 export function EditMessage({ id, subject, body }: { id: string; subject: string | null; body: string }) {
+  const t = useT();
   const { busy, error, run } = useAction();
   const [open, setOpen] = useState(false);
-  if (!open) return <button className={css.quiet} onClick={() => setOpen(true)}>Edit</button>;
+  if (!open) return <button className={css.quiet} onClick={() => setOpen(true)}>{t("Edit")}</button>;
   return (
     <form className={css.edit} onSubmit={(e) => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
       run(() => edit(id, subject === null ? null : String(data.get("subject")), String(data.get("body"))), () => setOpen(false));
     }}>
-      {subject !== null && <label>Subject <input name="subject" defaultValue={subject} required /></label>}
-      <label>Text <textarea name="body" defaultValue={body} rows={9} required /></label>
-      <p>Saving cancels the approval of this message. Keep {"{{name}}"} where the name belongs.</p>
+      {subject !== null && <label>{t("Subject")} <input name="subject" defaultValue={subject} required /></label>}
+      <label>{t("Text")} <textarea name="body" defaultValue={body} rows={9} required /></label>
+      <p>{t("Saving cancels the approval of this message. Keep {token} where the name belongs.", { token: "{{name}}" })}</p>
       <div className={css.bar}>
-        <button disabled={busy}>Save</button>
-        <button type="button" className={css.quiet} onClick={() => setOpen(false)}>Cancel</button>
+        <button disabled={busy}>{t("Save")}</button>
+        <button type="button" className={css.quiet} onClick={() => setOpen(false)}>{t("Cancel")}</button>
       </div>
-      {error && <p role="alert" className={css.error}>{error}</p>}
+      {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
     </form>
   );
 }

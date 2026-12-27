@@ -1,13 +1,14 @@
 import { db } from "@/shared/db";
 import type { Inputs } from "@/builds/b4_inbound/calc";
 import type { Saved } from "@/builds/b4_inbound/submit";
-import { euro, number, percent, texts, type Lang } from "@/builds/b4_inbound/texts";
+import { euro, number, percent, pickLang, texts, type Lang } from "@/builds/b4_inbound/texts";
 import { UUID } from "@/builds/b4_inbound/validate";
 import styles from "../../styles.module.css";
+import { LanguageLinks } from "../../LanguageLinks";
 import { PrintButton } from "./PrintButton";
 
 /** Public to anyone with the link, so it shows the company and the numbers but nobody's name or contact details. */
-export default async function Page({ params }: PageProps<"/b4_inbound/memo/[id]">) {
+export default async function Page({ params, searchParams }: PageProps<"/b4_inbound/memo/[id]">) {
   const { id } = await params;
   const [row] = UUID.test(id)
     ? await db("b4_inbound")<{ inputs: Inputs; result: Saved; language: Lang; company: string; created_at: Date }[]>`
@@ -17,7 +18,8 @@ export default async function Page({ params }: PageProps<"/b4_inbound/memo/[id]"
     : [];
   if (!row) return <main className={styles.memo}><p>{texts.de.memo.missing}</p><p lang="en">{texts.en.memo.missing}</p></main>;
 
-  const { inputs, language: lang, result: { rule, chosen, taxFree, max } } = row;
+  const { inputs, result: { rule, chosen, taxFree, max } } = row;
+  const lang = pickLang((await searchParams).lang, row.language); // the language of the request, until the reader picks another
   const t = texts[lang];
   const m = t.memo;
   const money = (value: number, digits?: number) => euro(lang, value, digits);
@@ -38,6 +40,7 @@ export default async function Page({ params }: PageProps<"/b4_inbound/memo/[id]"
 
   return (
     <main className={styles.memo} lang={lang}>
+      <LanguageLinks lang={lang} />
       <PrintButton label={m.print} />
       <p>{row.company} · {row.created_at.toLocaleDateString(lang === "de" ? "de-DE" : "en-GB", { dateStyle: "long", timeZone: "Europe/Berlin" })}</p>
       <h1>{m.title(rule.year)}</h1>

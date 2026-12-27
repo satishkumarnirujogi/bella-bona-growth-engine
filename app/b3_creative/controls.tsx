@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { useT } from "@/app/language/client";
 import type { Format, Platform } from "@/builds/b3_creative/config";
 import { filesToLoad, importResults, loadAdsFrom, newAngle, plan, simulate, unfinished } from "./actions";
 import css from "./creative.module.css";
@@ -10,6 +11,7 @@ type Progress = { done: number; total: number; passed: number };
 
 /** Makes ads from briefs, three at a time. One request per ad keeps each within the hosting time limit. */
 function useMaker() {
+  const t = useT();
   const router = useRouter();
   const [progress, setProgress] = useState<Progress | null>(null);
   const [planning, setPlanning] = useState(false);
@@ -37,11 +39,14 @@ function useMaker() {
     setProgress(null);
     router.refresh();
   }
-  const status = planning ? "Writing hooks…" : progress ? `${progress.done} of ${progress.total} made, ${progress.passed} passed the check…` : null;
+  const status = planning ? t("Writing hooks…") : progress ? t("{done} of {total} made, {passed} passed the check…", progress) : null;
   return { make, busy: planning || progress !== null, status, errors };
 }
 
-const Errors = ({ errors }: { errors: string[] }) => errors.map((e, i) => <p key={i} role="alert" className={css.error}>{e}</p>);
+function Errors({ errors }: { errors: string[] }) {
+  const t = useT();
+  return errors.map((e, i) => <p key={i} role="alert" className={css.error}>{t.stored(e)}</p>);
+}
 const Select = ({ label, name, options, any }: { label: string; name: string; options: Option[]; any?: string }) => (
   <label>{label}<select name={name}>{any && <option value="">{any}</option>}{options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
 );
@@ -49,6 +54,9 @@ const Select = ({ label, name, options, any }: { label: string; name: string; op
 export function Maker({ campaignId, personas, angles, formats, open, hasWinners }: {
   campaignId: string; personas: Option[]; angles: Option[]; formats: Option[]; open: number; hasWinners: boolean;
 }) {
+  const t = useT();
+  const personaOptions = personas.map((p) => ({ key: p.key, label: t.stored(p.label) }));
+  const angleOptions = angles.map((a) => ({ key: a.key, label: t.stored(a.label) }));
   const { make, busy, status, errors } = useMaker();
   const batch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -66,39 +74,41 @@ export function Maker({ campaignId, personas, angles, formats, open, hasWinners 
   return (
     <div className={css.makers}>
       <form onSubmit={batch} className={css.panel}>
-        <h2>Make a batch</h2>
-        <p>{hasWinners ? "Varies the winners below and tries new ideas with the rest." : "Spreads the ads over all angles, readers and formats."}</p>
+        <h2>{t("Make a batch")}</h2>
+        <p>{hasWinners ? t("Varies the winners below and tries new ideas with the rest.") : t("Spreads the ads over all angles, readers and formats.")}</p>
         <div className={css.fields}>
-          <label>How many<input name="count" type="number" min={1} max={60} defaultValue={30} required /></label>
-          <Select label="Reader" name="persona" options={personas} any="All" />
-          <Select label="Format" name="format" options={formats} any="All, mixed" />
+          <label>{t("How many")}<input name="count" type="number" min={1} max={60} defaultValue={30} required /></label>
+          <Select label={t("Reader")} name="persona" options={personaOptions} any={t("All")} />
+          <Select label={t("Format")} name="format" options={formats} any={t("All, mixed")} />
         </div>
-        <button className={css.primary} disabled={busy}>Make batch</button>
-        {open > 0 && !busy && <button type="button" onClick={() => make(() => unfinished(campaignId))}>Finish {open} open {open === 1 ? "brief" : "briefs"}</button>}
+        <button className={css.primary} disabled={busy}>{t("Make batch")}</button>
+        {open > 0 && !busy && <button type="button" onClick={() => make(() => unfinished(campaignId))}>{open === 1 ? t("Finish 1 open brief") : t("Finish {n} open briefs", { n: open })}</button>}
       </form>
       <form onSubmit={single} className={css.panel}>
-        <h2>Make one from a brief</h2>
+        <h2>{t("Make one from a brief")}</h2>
         <div className={css.fields}>
-          <Select label="Reader" name="persona" options={personas} />
-          <Select label="Angle" name="angle" options={angles} />
-          <Select label="Format" name="format" options={formats} />
-          <Select label="Platform" name="platform" options={[{ key: "meta", label: "Meta" }, { key: "linkedin", label: "LinkedIn" }]} />
-          <label className={css.wide}>Hook<input name="hook" maxLength={80} placeholder="Leave empty and the writer finds one" /></label>
+          <Select label={t("Reader")} name="persona" options={personaOptions} />
+          <Select label={t("Angle")} name="angle" options={angleOptions} />
+          <Select label={t("Format")} name="format" options={formats} />
+          <Select label={t("Platform")} name="platform" options={[{ key: "meta", label: "Meta" }, { key: "linkedin", label: "LinkedIn" }]} />
+          <label className={css.wide}>{t("Hook")}<input name="hook" maxLength={80} placeholder={t("Leave empty and the writer finds one")} /></label>
         </div>
-        <button className={css.primary} disabled={busy}>Make ad</button>
+        <button className={css.primary} disabled={busy}>{t("Make ad")}</button>
       </form>
-      {status && <p role="status" className={css.status}>{status} Keep this tab open.</p>}
+      {status && <p role="status" className={css.status}>{status} {t("Keep this tab open.")}</p>}
       <Errors errors={errors} />
     </div>
   );
 }
 
 export function Again({ briefId }: { briefId: string }) {
+  const t = useT();
   const { make, busy, status, errors } = useMaker();
-  return <><button disabled={busy} onClick={() => make(async () => ({ value: [briefId] }))}>{status ? "Making it again…" : "Make it again"}</button><Errors errors={errors} /></>;
+  return <><button disabled={busy} onClick={() => make(async () => ({ value: [briefId] }))}>{status ? t("Making it again…") : t("Make it again")}</button><Errors errors={errors} /></>;
 }
 
 function useAction() {
+  const t = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
@@ -110,21 +120,22 @@ function useAction() {
     router.refresh();
     return result.error === undefined;
   }
-  const note = message && <p role={message.bad ? "alert" : "status"} className={message.bad ? css.error : css.status}>{message.text}</p>;
+  const note = message && <p role={message.bad ? "alert" : "status"} className={message.bad ? css.error : css.status}>{message.bad ? t.stored(message.text) : message.text}</p>;
   return { busy, run, note };
 }
 
 export function Results({ campaignId }: { campaignId: string }) {
+  const t = useT();
   const { busy, run, note } = useAction();
   return (
     <div className={css.bar}>
-      <button disabled={busy} onClick={() => run(() => simulate(campaignId), (n) => `Simulated a week for ${n} ads`)}>Simulate a week</button>
-      <label className={css.file}>Load real results (CSV)
+      <button disabled={busy} onClick={() => run(() => simulate(campaignId), (n) => t("Simulated a week for {n} ads", { n: Number(n) }))}>{t("Simulate a week")}</button>
+      <label className={css.file}>{t("Load real results (CSV)")}
         <input type="file" accept=".csv,text/csv" disabled={busy} onChange={async (e) => {
           const input = e.currentTarget;
           const file = input.files?.[0];
           if (!file) return;
-          await run(async () => importResults(campaignId, await file.text()), (n) => `Loaded results for ${n} ads`);
+          await run(async () => importResults(campaignId, await file.text()), (n) => t("Loaded results for {n} ads", { n: Number(n) }));
           input.value = "";
         }} />
       </label>
@@ -134,6 +145,7 @@ export function Results({ campaignId }: { campaignId: string }) {
 }
 
 export function AddAngle({ layouts }: { layouts: string[] }) {
+  const t = useT();
   const { busy, run, note } = useAction();
   return (
     <form className={css.panel} onSubmit={async (event) => {
@@ -141,16 +153,16 @@ export function AddAngle({ layouts }: { layouts: string[] }) {
       const form = event.currentTarget;
       const data = new FormData(form);
       const text = (name: string) => String(data.get(name));
-      if (await run(() => newAngle({ label: text("label"), idea: text("idea"), look: text("look"), layout: text("layout") }), () => "Added. The next batch uses it.")) form.reset();
+      if (await run(() => newAngle({ label: text("label"), idea: text("idea"), look: text("look"), layout: text("layout") }), () => t("Added. The next batch uses it."))) form.reset();
     }}>
-      <h3>Add an angle</h3>
+      <h3>{t("Add an angle")}</h3>
       <div className={css.fields}>
-        <label>Name<input name="label" required maxLength={60} /></label>
-        <Select label="Design" name="layout" options={layouts.map((l) => ({ key: l, label: l }))} />
-        <label className={css.wide}>Idea<textarea name="idea" required rows={2} placeholder="The story or joke, in two sentences" /></label>
-        <label className={css.wide}>Look of photos<textarea name="look" required rows={2} placeholder="Subject, light, mood" /></label>
+        <label>{t("Name")}<input name="label" required maxLength={60} /></label>
+        <Select label={t("Design")} name="layout" options={layouts.map((l) => ({ key: l, label: t.stored(l) }))} />
+        <label className={css.wide}>{t("Idea")}<textarea name="idea" required rows={2} placeholder={t("The story or joke, in two sentences")} /></label>
+        <label className={css.wide}>{t("Look of photos")}<textarea name="look" required rows={2} placeholder={t("Subject, light, mood")} /></label>
       </div>
-      <button disabled={busy}>Add angle</button>
+      <button disabled={busy}>{t("Add angle")}</button>
       {note}
     </form>
   );
@@ -158,25 +170,26 @@ export function AddAngle({ layouts }: { layouts: string[] }) {
 
 /** Loads a folder made by "export", so that finished ads need not be paid for twice. */
 export function LoadFolder({ campaignId, city }: { campaignId: string; city: string }) {
+  const t = useT();
   const { busy, run, note } = useAction();
   const [done, setDone] = useState("");
   async function load(all: File[]): Promise<{ value?: number; error?: string }> {
     const byName = new Map(all.map((f) => [f.name, f]));
     const list = byName.get("creatives.json");
-    if (!list) return { error: "This folder has no creatives.json. Choose the unzipped folder with the ads." };
+    if (!list) return { error: t("This folder has no creatives.json. Choose the unzipped folder with the ads.") };
     const rows = JSON.parse(await list.text());
     const wanted = await filesToLoad(campaignId, rows);
     if (!wanted.value) return { error: wanted.error };
     const absent = wanted.value.find((n) => !byName.has(n));
-    if (absent) return { error: `The file ${absent} is missing in this folder` };
+    if (absent) return { error: t("The file {name} is missing in this folder", { name: absent }) };
     const waiting = [...wanted.value];
     let saved = 0;
     const worker = async () => {
       for (let name = waiting.shift(); name; name = waiting.shift()) {
         const response = await fetch(`/b3_creative/load/${city}/${encodeURIComponent(name)}`, { method: "PUT", body: byName.get(name) });
-        if (response.status === 413) throw new Error(`${name} is too large. A file can have up to 4.5 MB here.`);
+        if (response.status === 413) throw new Error(t("{name} is too large. A file can have up to 4.5 MB here.", { name }));
         if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? `${name}: error ${response.status}`);
-        setDone(`${++saved} of ${wanted.value!.length} files…`);
+        setDone(t("{done} of {total} files…", { done: ++saved, total: wanted.value!.length }));
       }
     };
     await Promise.all([worker(), worker(), worker()]);
@@ -184,16 +197,16 @@ export function LoadFolder({ campaignId, city }: { campaignId: string; city: str
   }
   return (
     <div className={css.bar}>
-      <label className={css.file}>Load a folder of finished ads
+      <label className={css.file}>{t("Load a folder of finished ads")}
         <input type="file" multiple disabled={busy} ref={(input) => input?.setAttribute("webkitdirectory", "")} onChange={async (e) => {
           const input = e.currentTarget;
           if (!input.files?.length) return;
-          await run(() => load([...input.files!]), (n) => `Loaded ${n} ads`);
+          await run(() => load([...input.files!]), (n) => t("Loaded {n} ads", { n: Number(n) }));
           setDone("");
           input.value = "";
         }} />
       </label>
-      {busy && <p role="status" className={css.status}>{done || "Reading…"} Keep this tab open.</p>}
+      {busy && <p role="status" className={css.status}>{done || t("Reading…")} {t("Keep this tab open.")}</p>}
       {note}
     </div>
   );

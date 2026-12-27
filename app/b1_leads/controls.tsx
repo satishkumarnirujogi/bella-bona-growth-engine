@@ -1,11 +1,13 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { useT } from "@/app/language/client";
 import styles from "./leads.module.css";
 
 type Reply = { done?: boolean; message?: string; error?: string };
 
 export function Controls({ campaign, running }: { campaign: string; running: boolean }) {
+  const t = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -41,12 +43,12 @@ export function Controls({ campaign, running }: { campaign: string; running: boo
   return (
     <section>
       <div className={styles.actions}>
-        <button onClick={run} disabled={busy}>{busy ? "Working…" : running ? "Continue the run" : "Find and rank companies"}</button>
-        {busy && <button onClick={() => { stop.current = true; }}>Pause</button>}
-        <button onClick={rescore} disabled={busy}>Score again</button>
-        <a href={`/b1_leads/csv?campaign=${encodeURIComponent(campaign)}`} download>Download CSV</a>
+        <button onClick={run} disabled={busy}>{busy ? t("Working…") : running ? t("Continue the run") : t("Find and rank companies")}</button>
+        {busy && <button onClick={() => { stop.current = true; }}>{t("Pause")}</button>}
+        <button onClick={rescore} disabled={busy}>{t("Score again")}</button>
+        <a href={`/b1_leads/csv?campaign=${encodeURIComponent(campaign)}`} download>{t("Download CSV")}</a>
       </div>
-      {log.length > 0 && <ol className={styles.log} aria-live="polite">{log.map((line, i) => <li key={log.length - i}>{line}</li>)}</ol>}
+      {log.length > 0 && <ol className={styles.log} aria-live="polite">{log.map((line, i) => <li key={log.length - i}>{line.split(" · ").map(t.stored).join(" · ")}</li>)}</ol>}
     </section>
   );
 }
