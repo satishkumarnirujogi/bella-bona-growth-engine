@@ -119,7 +119,7 @@ export const ui = {
   "Writing the result to the CRM…": "Ergebnis wird ins CRM geschrieben …",
   "You": "Du",
   "The browser blocked the microphone. Allow it, or untick the microphone and type instead.": "Der Browser hat das Mikrofon blockiert. Bitte erlauben, oder das Häkchen beim Mikrofon entfernen und stattdessen tippen.",
-  "Language": "Sprache",
+  "Call language": "Gesprächssprache",
   "You are": "Du bist",
   "Voice": "Stimme",
   "Use my microphone": "Mein Mikrofon verwenden",
@@ -337,6 +337,7 @@ export const stored: Record<string, string> = {
   "subject": "Betreff", "body": "Text", "based on": "Grundlage", "hook": "Hook", "text": "Text", "headline": "Überschrift", "reader": "Zielgruppe",
 
   // Errors
+  "This voice does not speak the call language": "Diese Stimme spricht die Gesprächssprache nicht",
   "This call language is not set up": "Diese Gesprächssprache ist nicht eingerichtet",
   "Call not found": "Anruf nicht gefunden",
   "This call has ended": "Dieser Anruf ist beendet",

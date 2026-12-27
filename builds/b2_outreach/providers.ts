@@ -15,12 +15,19 @@ const DEFAULTS = {
   transcription: "fish-audio/transcribe-2-pro:free",
 };
 
-/** Voices offered on the call page. The free Fish voices are left out: they change speaker between sentences. */
+/** Voices offered on the call page, each only for the languages it speaks well. The free Fish voices are left out: they change speaker between sentences. */
 export const VOICES = [
-  { key: "free", label: "Nadine (free)", model: "heygen/heygen-voice-1-turbo:free", voice: "nadine" },
-  { key: "german", label: "Mia, native German (about 4 cents per call)", model: "microsoft/mai-voice-2.1-flash", voice: "de-DE-Mia:MAI-Voice-2.1-Flash" },
-  { key: "british", label: "Emily, native English (about 4 cents per call)", model: "microsoft/mai-voice-2.1-flash", voice: "en-GB-Emily:MAI-Voice-2.1-Flash" },
-] as const;
+  { key: "free", label: "Nadine (free)", model: "heygen/heygen-voice-1-turbo:free", voice: "nadine", languages: ["de", "en"] },
+  { key: "german", label: "Mia, native German (about 4 cents per call)", model: "microsoft/mai-voice-2.1-flash", voice: "de-DE-Mia:MAI-Voice-2.1-Flash", languages: ["de"] },
+  { key: "british", label: "Emily, native English (about 4 cents per call)", model: "microsoft/mai-voice-2.1-flash", voice: "en-GB-Emily:MAI-Voice-2.1-Flash", languages: ["en"] },
+];
+
+/** The voices a call in this language can use. A voice from the "providers" setting replaces the whole list. */
+export function voicesFor(setting: ProviderSetting, language: string): { key: string; label: string }[] {
+  if (setting.speech?.model) return [{ key: "setting", label: "From the settings" }];
+  const fitting = VOICES.filter((v) => v.languages.includes(language.split("-")[0]));
+  return (fitting.length ? fitting : VOICES.slice(0, 1)).map(({ key, label }) => ({ key, label }));
+}
 
 async function post(path: string, body: object, timeoutMs: number): Promise<Response> {
   const key = process.env.OPENROUTER_API_KEY;
@@ -82,7 +89,8 @@ export function transcriptionProvider(setting: ProviderSetting): TranscriptionPr
         language: language.split("-")[0],
       }, 30_000);
       const data = await response.json();
-      const text = String(data.text ?? "").replace(/<\|[^|]*\|>/g, " ").replace(/\s+/g, " ").trim();
+      // The model marks sounds such as [inhale] or <|speaker|>, which nobody said.
+      const text = String(data.text ?? "").replace(/<\|[^|]*\|>|\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim();
       return { value: text, costUsd: data.usage?.cost ?? 0, model };
     },
   };

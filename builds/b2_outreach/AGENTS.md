@@ -16,6 +16,8 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
 | `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
 
+The call page offers each call language with the voices that speak it. Voices and their languages are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
+
 A campaign may set `time_zone` in its config (default `Europe/Berlin`). A new persona is a `core.vocab` row.
 
 ## What is simulated
