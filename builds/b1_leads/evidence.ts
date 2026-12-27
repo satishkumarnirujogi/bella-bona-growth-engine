@@ -43,7 +43,7 @@ export function htmlToPage(html: string, url: string): Page {
     try {
       const target = new URL(a.getAttribute("href") ?? "", url);
       target.hash = "";
-      return /^https?:$/.test(target.protocol) ? [{ url: target.href, text: a.text.replace(/\s+/g, " ").trim() }] : [];
+      return /^(https?|mailto):$/.test(target.protocol) ? [{ url: target.href, text: a.text.replace(/\s+/g, " ").trim() }] : [];
     } catch {
       return [];
     }
@@ -65,4 +65,37 @@ export function findAddress(text: string, towns: string[]): { street: string; po
   const town = towns.map((t) => t.replace(/[^\p{L}\p{N} ]/gu, ".")).join("|");
   const m = text.match(new RegExp(`(\\p{Lu}[\\p{L}.\\- ]{2,40}\\s\\d{1,4}(?:\\s?[-–/]\\s?\\d{1,4})?\\s?[a-z]?)[\\s,|·•*]{1,12}(?:D[-– ]\\s?)?(\\d{5})\\s+(${town})(?![\\p{L}])`, "u"));
   return m && { street: m[1].trim(), postal_code: m[2], city: m[3], quote: m[0] };
+}
+
+// ---------- the general email address a company publishes ----------
+
+// Best first. Anything else (a person, applications, press, data protection) is never taken.
+const GENERAL = ["info", "kontakt", "contact", "office", "mail", "email", "zentrale", "headquarters", "deutschland", "germany", "group", "post", "dialog", "anfrage", "inquiries", "service", "sales", "vertrieb", "impressum", "imprint"];
+const COUNTRY = ["de", "deutschland", "germany"];
+/** "www.niehoff-gmbh.info" and "niehoff.de" are both "niehoff"; "ue" and "u" count as the same. */
+const siteName = (host: string) => (host.replace(/\.(com?|org|net)\.\w\w$/, ".x").split(".").at(-2) ?? "").replace(/([aou])e/g, "$1");
+const sameOwner = (a: string, b: string) => {
+  const [x, y] = [siteName(a), siteName(b)], [p, q] = [x.split("-")[0], y.split("-")[0]];
+  return x === y || (p.length > 2 && p === q);
+};
+
+/** The company's own general address, word for word from one of its own pages, or null. Nothing is guessed or put together. */
+export function generalEmail(company: string, domain: string, pages: Page[]): { email: string; url: string } | null {
+  const words = companyKey(company).split(" ").filter((w) => w.length > 3);
+  const found = pages.flatMap((page) => {
+    const links = page.links.filter((l) => l.url.startsWith("mailto:")).map((l) => l.url.slice(7).split("?")[0]);
+    const text = [page.text, ...links].join("\n").replace(/\s?[([]\s?(?:at|ät)\s?[)\]]\s?/gi, "@");
+    return (text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/gi) ?? []).flatMap((raw) => {
+      const email = raw.toLowerCase(), [local, host] = email.split("@");
+      const parts = local.split(/[._-]/).filter((p, i) => i === 0 || !COUNTRY.includes(p));
+      const rank = parts.length === 1 ? GENERAL.indexOf(parts[0]) : -1;
+      const named = local === siteName(host) || words.includes(local);
+      if ((rank < 0 && !named) || !sameOwner(host, domain)) return [];
+      const kind = /impressum|imprint|legal/i.test(page.url) ? 0 : /kontakt|contact/i.test(page.url) ? 1 : 2;
+      const place = host === domain ? 0 : /\.(de|com)$/.test(host) ? 1 : 2;
+      return [{ email, url: page.url, order: [place === 2 ? 1 : 0, rank < 0 ? GENERAL.length : rank, place, kind, page.url.length] }];
+    });
+  });
+  found.sort((a, b) => a.order.map((n, i) => n - b.order[i]).find((d) => d !== 0) ?? 0);
+  return found[0] ? { email: found[0].email, url: found[0].url } : null;
 }

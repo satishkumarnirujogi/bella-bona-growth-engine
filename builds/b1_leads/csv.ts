@@ -22,6 +22,7 @@ export async function leadsCsv(sql: Sql, key: string): Promise<string> {
     headcount_basis: l.facts.headcount_onsite?.note, headcount_source: l.facts.headcount_onsite?.source_url,
     canteen: canteen(l.facts.has_canteen?.value), lunch_solution: l.facts.lunch_solution?.value,
     decision_maker: l.full_name, decision_maker_role: l.role_title, decision_maker_source: l.contact_source,
+    general_email: l.facts.general_email?.value, general_email_source: l.facts.general_email?.source_url,
     signal_types: [...new Set(l.signals.map((s: any) => labels.get(s.type) ?? s.type))].join("; "),
     signals: l.signals.map((s: any) => `${s.observed_at}: ${s.title} <${s.source_url}>`).join("\n"),
     why: (l.score_breakdown ?? []).map((p: any) => `${p.key} ${p.points}/${p.max}: ${p.reason}`).join("\n"),

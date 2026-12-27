@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import postgres from "postgres";
 import { leadsCsv } from "./csv";
 import { rescore, startRun, step } from "./engine";
-import { companyKey, findAddress, htmlToPage, names, numbersIn, quoted } from "./evidence";
+import { companyKey, findAddress, generalEmail, htmlToPage, names, numbersIn, quoted } from "./evidence";
 import { disallowed, ProviderError, type Providers } from "./providers";
 import { score } from "./scoring";
 import { applyView, parseView } from "./view";
@@ -27,6 +27,14 @@ test("evidence helpers", () => {
   assert.match(page.text, /Hallo Welt/);
   assert.doesNotMatch(page.text, /x\(\)/);
   assert.equal(page.links[0].url, "https://a.example/impressum");
+});
+
+test("the general address comes from the company's own pages, never a person or another firm", () => {
+  const page = (url: string, text: string) => ({ url, text, links: [] });
+  const imprint = page("https://www.muster-gmbh.info/impressum", "E-Mail:\ninfo (at) muster.de, Datenschutz: datenschutz@muster.de, Umsetzung: info@agentur.de");
+  assert.deepEqual(generalEmail("Muster GmbH", "muster-gmbh.info", [page("https://muster-gmbh.info/", "sales@muster.de"), imprint]), { email: "info@muster.de", url: imprint.url });
+  assert.equal(generalEmail("Müller AG", "mueller.de", [page("https://mueller.de/", "kontakt.deutschland@mueller.de")])?.email, "kontakt.deutschland@mueller.de");
+  assert.equal(generalEmail("Muster GmbH", "muster.de", [page("https://muster.de/team", "e.muster@muster.de bewerbung@muster.de info@example.com")]), null);
 });
 
 test("robots.txt rules", () => {
