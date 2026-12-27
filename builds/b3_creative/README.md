@@ -23,7 +23,7 @@ An ad that passes asks for approval in the console and sends `creative.ready`. N
 | No generated film clips (saves 10 cents per video) | `clip_seconds: 0` in the kit |
 | Another model | `providers` setting, for example `{"image": {"model": "..."}}` |
 
-A new design is the only thing that needs code: one function in `layouts.tsx`.
+A new design is the only thing that needs code: one function in `layouts.tsx`, and a small picture of it in `app/b3_creative/designs/`.
 
 ## From a terminal
 

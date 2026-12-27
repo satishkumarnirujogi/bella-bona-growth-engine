@@ -34,9 +34,22 @@
 .scroll table { min-width: 50rem; }
 .page table { font-variant-numeric: tabular-nums; }
 .simulated { font-weight: 600; }
-.angles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem 2rem; }
-.angles dt { font-weight: 600; }
-.angles dd { margin: 0; }
+.angles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); gap: 1.2rem 1rem; align-items: start; margin-bottom: 2rem; }
+.angles summary { cursor: pointer; list-style: none; font-weight: 600; font-size: 0.95rem; line-height: 1.3; }
+.angles summary::-webkit-details-marker { display: none; }
+.angles img, .designs img { width: 100%; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: 0.5rem; display: block; margin-bottom: 0.4rem; }
+.angles details[open] { grid-column: span 2; }
+.angles p { margin: 0.4rem 0 0; font-size: 0.9rem; }
+.fields .designs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.8rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.designs legend { font-size: 0.9rem; margin-bottom: 0.25rem; }
+.designs label { position: relative; cursor: pointer; padding: 0.35rem; border: 2px solid var(--line); border-radius: 0.7rem; align-content: start; text-align: center; }
+.designs label:has(input:checked) { border-color: var(--good); font-weight: 600; }
+.designs label:has(input:focus-visible) { outline: 2px solid var(--good); outline-offset: 2px; }
+.designs input { position: absolute; opacity: 0; width: 1px; }
+.designs span { display: block; }
+.chosen { display: flex; gap: 0.9rem; align-items: center; margin: 0 0 1rem; font-size: 0.9rem; }
+.chosen img { width: 6.5rem; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: 0.5rem; flex-shrink: 0; }
+.chosen p { margin: 0; }
 .checks { padding-left: 1.2rem; }
 .checks li { margin: 0.4rem 0; }
 .link { overflow-wrap: anywhere; }

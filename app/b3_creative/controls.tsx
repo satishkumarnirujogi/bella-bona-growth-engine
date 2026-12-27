@@ -7,6 +7,7 @@ import { filesToLoad, importResults, loadAdsFrom, newAngle, plan, simulate, unfi
 import css from "./creative.module.css";
 
 type Option = { key: string; label: string };
+type Angle = Option & { idea: string; picture?: string };
 type Progress = { done: number; total: number; passed: number };
 
 /** Makes ads from briefs, three at a time. One request per ad keeps each within the hosting time limit. */
@@ -55,13 +56,15 @@ const PLATFORMS: Option[] = [{ key: "meta", label: "Meta" }, { key: "linkedin", 
 type AdType = { id: number; count: string; persona: string; format: Format | ""; platform: Platform | "" };
 
 export function Maker({ campaignId, personas, angles, formats, open, hasWinners, limits, mix, costs }: {
-  campaignId: string; personas: Option[]; angles: Option[]; formats: Option[]; open: number; hasWinners: boolean;
+  campaignId: string; personas: Option[]; angles: Angle[]; formats: Option[]; open: number; hasWinners: boolean;
   limits: { max: number; limit: number; types: number }; mix: Record<Format, number>; costs: Record<Format, number>;
 }) {
   const t = useT();
   const personaOptions = personas.map((p) => ({ key: p.key, label: t.stored(p.label) }));
   const angleOptions = angles.map((a) => ({ key: a.key, label: t.stored(a.label) }));
   const { make, busy, status, errors } = useMaker();
+  const [angleKey, setAngleKey] = useState(angles[0]?.key);
+  const angle = angles.find((a) => a.key === angleKey);
   const [max, setMax] = useState(String(limits.max));
   const [types, setTypes] = useState<AdType[]>([{ id: 0, count: String(limits.max), persona: "", format: "", platform: "" }]);
   const change = (id: number, part: Partial<AdType>) => setTypes((all) => all.map((a) => (a.id === id ? { ...a, ...part } : a)));
@@ -113,11 +116,12 @@ export function Maker({ campaignId, personas, angles, formats, open, hasWinners,
         <h2>{t("Make one from a brief")}</h2>
         <div className={css.fields}>
           <Select label={t("Reader")} name="persona" options={personaOptions} />
-          <Select label={t("Angle")} name="angle" options={angleOptions} />
+          <Select label={t("Angle")} name="angle" options={angleOptions} value={angleKey} onChange={setAngleKey} />
           <Select label={t("Format")} name="format" options={formats} />
           <Select label={t("Platform")} name="platform" options={PLATFORMS} />
           <label className={css.wide}>{t("Hook")}<input name="hook" maxLength={80} placeholder={t("Leave empty and the writer finds one")} /></label>
         </div>
+        {angle && <div className={css.chosen}>{angle.picture && <img src={angle.picture} alt="" />}<p>{t.stored(angle.idea)}</p></div>}
         <button className={css.primary} disabled={busy}>{t("Make ad")}</button>
       </form>
       {status && <p role="status" className={css.status}>{status} {t("Keep this tab open.")}</p>}
@@ -169,7 +173,7 @@ export function Results({ campaignId }: { campaignId: string }) {
   );
 }
 
-export function AddAngle({ layouts }: { layouts: string[] }) {
+export function AddAngle({ designs }: { designs: { key: string; name: string; picture?: string }[] }) {
   const t = useT();
   const { busy, run, note } = useAction();
   return (
@@ -183,7 +187,12 @@ export function AddAngle({ layouts }: { layouts: string[] }) {
       <h3>{t("Add an angle")}</h3>
       <div className={css.fields}>
         <label>{t("Name")}<input name="label" required maxLength={60} /></label>
-        <Select label={t("Design")} name="layout" options={layouts.map((l) => ({ key: l, label: t.stored(l) }))} />
+        <fieldset className={css.designs}>
+          <legend>{t("Design")}</legend>
+          {designs.map((d, i) => (
+            <label key={d.key}><input type="radio" name="layout" value={d.key} defaultChecked={i === 0} />{d.picture && <img src={d.picture} alt="" loading="lazy" />}<span>{t.stored(d.name)}</span></label>
+          ))}
+        </fieldset>
         <label className={css.wide}>{t("Idea")}<textarea name="idea" required rows={2} placeholder={t("The story or joke, in two sentences")} /></label>
         <label className={css.wide}>{t("Look of photos")}<textarea name="look" required rows={2} placeholder={t("Subject, light, mood")} /></label>
       </div>

@@ -176,6 +176,7 @@ export const ui = {
   "Decision": "Entscheidung",
   "Angle": "Idee",
   "Angles": "Ideen",
+  "The {n} ideas the engine picks from. Click one to read it.": "Die {n} Ideen, aus denen die KI auswählt. Zum Lesen anklicken.",
   "Reader": "Zielgruppe",
   "Writing hooks…": "Hooks werden geschrieben …",
   "{done} of {total} made, {passed} passed the check…": "{done} von {total} erstellt, {passed} haben die Prüfung bestanden …",
@@ -394,7 +395,7 @@ export const stored: Record<string, string> = {
   "Voice says the script": "Stimme spricht den Text",
 
   // Designs and angles of the ads
-  "chat": "Chat", "photo": "Foto", "notice": "Traueranzeige", "receipt": "Kassenbon", "calendar": "Kalender", "compare": "Vergleich", "note": "Notiz", "type": "Nur Schrift",
+  "Photo": "Foto", "Large words": "Große Worte", "Group chat": "Gruppenchat", "Receipt": "Kassenbon", "Calendar invitation": "Kalendereinladung", "Formal notice": "Förmliche Anzeige", "Two columns": "Zwei Spalten", "Handwritten note": "Handgeschriebene Notiz",
   "The daily lunch chat": "Der tägliche Mittags-Chat",
   "Every day the same office chat: \"Lunch?\" and then an endless negotiation in which nobody decides. The chat is the comedy. The way out: everyone orders for themselves.": "Jeden Tag derselbe Büro-Chat: „Mittag?“ und dann eine endlose Verhandlung, in der niemand entscheidet. Der Chat ist der Witz. Der Ausweg: Alle bestellen für sich.",
   "True crime in the office fridge": "True Crime im Bürokühlschrank",

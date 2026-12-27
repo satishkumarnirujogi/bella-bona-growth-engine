@@ -5,8 +5,9 @@ import { loadResults } from "@/builds/b3_creative/batch";
 import { FORMATS, listCampaigns, loadContext } from "@/builds/b3_creative/config";
 import { listAds, totals } from "@/builds/b3_creative/gallery";
 import { LAYOUTS } from "@/builds/b3_creative/layouts";
+import { design } from "./designs";
 import { AddAngle, LoadFolder, Maker, Results } from "./controls";
-import { Media } from "./media";
+import { Media, pictureOf } from "./media";
 import css from "./creative.module.css";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,12 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
   const batches = [...new Set(ads.map((a) => a.batch))];
   const name = new Map(ctx.angles.map((a) => [a.key, t.stored(a.label)]));
   const reader = new Map(ctx.personas.map((p) => [p.key, t.stored(p.label)]));
+  // An idea is shown by its newest good ad, still images first. Until it has one, by its design.
+  const examples = [...passed].sort((a, b) => Number(b.format === "static") - Number(a.format === "static"));
+  const angles = ctx.angles.map((a) => {
+    const ad = examples.find((x) => x.angle === a.key);
+    return { key: a.key, label: a.label, idea: a.idea, picture: (ad && pictureOf(ad)) ?? design(a.layout).picture };
+  });
   const winners = results?.ads.filter((a) => a.verdict === "winner") ?? [];
   const link = (change: Record<string, string>) => {
     const now = { city: campaign.key, format: String(query.format ?? ""), batch: String(query.batch ?? ""), ...change };
@@ -43,7 +50,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
         ads: passed.length, angles: new Set(passed.map((a) => a.angle)).size, formats: new Set(passed.map((a) => a.format)).size, cost: t.usd(sum.cost, 2),
       })}</p>
 
-      <Maker campaignId={campaign.id} personas={ctx.personas} angles={ctx.angles} open={sum.open} hasWinners={winners.length > 0} limits={ctx.kit.batch} mix={ctx.kit.mix} costs={ctx.kit.cost_usd}
+      <Maker campaignId={campaign.id} personas={ctx.personas} angles={angles} open={sum.open} hasWinners={winners.length > 0} limits={ctx.kit.batch} mix={ctx.kit.mix} costs={ctx.kit.cost_usd}
         formats={FORMATS.map((f) => ({ key: f, label: t(FORMAT_LABEL[f]) }))} />
 
       <section id="ads">
@@ -109,8 +116,14 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
 
       <section>
         <h2>{t("Angles")}</h2>
-        <dl className={css.angles}>{ctx.angles.map((a) => <div key={a.key}><dt>{t.stored(a.label)}</dt><dd>{t.stored(a.idea)}</dd></div>)}</dl>
-        <AddAngle layouts={Object.keys(LAYOUTS)} />
+        <p>{t("The {n} ideas the engine picks from. Click one to read it.", { n: angles.length })}</p>
+        <div className={css.angles}>{angles.map((a) => (
+          <details key={a.key} name="angle">
+            <summary>{a.picture && <img src={a.picture} alt="" loading="lazy" />}<span>{t.stored(a.label)}</span></summary>
+            <p>{t.stored(a.idea)}</p>
+          </details>
+        ))}</div>
+        <AddAngle designs={Object.keys(LAYOUTS).map(design)} />
       </section>
     </main>
   );
