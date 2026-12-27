@@ -42,7 +42,7 @@ export default async function Page({ params, searchParams }: PageProps<"/b4_inbo
         isTest={isTest}
       />
       <footer className={styles.foot}>
-        <p>{t.prototype}{isTest && " · Test"}</p>
+        <p>{t.notice}{isTest && " · Test"}</p>
         <Link href={`/b4_inbound/privacy?lang=${lang}`}>{t.privacy}</Link>
       </footer>
     </main>

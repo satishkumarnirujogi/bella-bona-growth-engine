@@ -68,7 +68,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <section>
         <h2>{t("Practice call")}</h2>
         <p>{t("You play the prospect.")} {contact?.consented_channels.includes("phone")
-          ? t("This person agreed to phone calls, but calls stay simulated in the trial.")
+          ? t("This person agreed to phone calls, but calls here are always simulated.")
           : t("A real call would not be allowed: this person has not agreed to phone calls (UWG §7).")}</p>
         <CallPanel leadId={id} persona={persona.key} personas={personas} languages={settings.outreach.call_languages}
           voices={settings.providers.speech?.model ? [{ key: "setting", label: t("From the settings") }] : VOICES.map(({ key, label }) => ({ key, label }))}

@@ -134,7 +134,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
             <div>
               <h2 id="form-title">{t.formTitle}</h2>
               <p>{t.formIntro}</p>
-              <p className={styles.notice}>{t.prototype} <Link href={`/b4_inbound/privacy?lang=${lang}`}>{t.privacy}</Link></p>
+              <p className={styles.notice}>{t.formNotice} <Link href={`/b4_inbound/privacy?lang=${lang}`}>{t.privacy}</Link></p>
             </div>
             <form onSubmit={send}>
               <Field label={t.name}><input name="name" autoComplete="name" required maxLength={100} /></Field>

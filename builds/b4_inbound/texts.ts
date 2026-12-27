@@ -17,7 +17,8 @@ export const LUNCH_NOW = ["nothing", "canteen", "delivery", "vouchers"] as const
 export type FieldError = "name" | "company" | "email" | "phone" | "headcount" | "input" | "rate" | "failed";
 
 const de = {
-  prototype: "Prototyp aus einer Fallstudie, kein offizielles Angebot von Bella&Bona. Es ruft niemand an.",
+  notice: "Unabhängiges Projekt, keine offizielle Website von Bella&Bona.",
+  formNotice: "Eure Angaben gehen an ein unabhängiges Projekt, nicht an Bella&Bona. Es ruft niemand an.",
   values: (year: number, city: string) => `Steuerwerte ${year} · für Teams in ${city} und Umgebung`,
   headcount: "Mitarbeitende vor Ort",
   days: "Bezuschusste Mittagessen pro Person und Woche",
@@ -88,11 +89,11 @@ const de = {
     calculation: "Rechenweg und Annahmen", sources: "Quellen", missing: "Diese Vorlage gibt es nicht oder nicht mehr.",
   },
   mail: {
-    from: "Essenszuschuss-Rechner (Prototyp)",
+    from: "Essenszuschuss-Rechner (unabhängig)",
     subject: (year: number) => `Eure Beschlussvorlage: Essenszuschuss ${year}`,
     body: (m: { name: string; link: string; subsidy: string; month: string; tax: string }) => `Hallo ${m.name},
 
-hier ist die Beschlussvorlage aus dem Essenszuschuss-Rechner. Der Rechner ist ein Prototyp aus einer Fallstudie. Diese Mail kommt nicht von Bella&Bona.
+hier ist die Beschlussvorlage aus dem Essenszuschuss-Rechner. Der Rechner ist ein unabhängiges Projekt. Diese Mail kommt nicht von Bella&Bona.
 
 ${m.link}
 
@@ -107,8 +108,8 @@ Diese Mail kommt einmalig, weil jemand mit dieser Adresse die Vorlage angeforder
   privacyPage: {
     title: "Was mit euren Daten passiert",
     paragraphs: [
-      "Dieser Rechner ist ein Prototyp, der für eine Fallstudie gebaut wurde. Er ist kein offizielles Angebot von Bella&Bona. Bitte gebt zum Ausprobieren nur eure eigenen Daten ein.",
-      "Gespeichert werden Name, Firma, E-Mail, Rolle, Telefon (falls angegeben), eure Rechnung, eure Einwilligungen im genauen Wortlaut und über welchen Link ihr gekommen seid. Damit wird die Vorlage erstellt, einmal per E-Mail verschickt und eine Aufgabe im Vertriebssystem des Prototyps angelegt. Rechtsgrundlage ist eure Anfrage (Art. 6 Abs. 1 Buchst. b DSGVO), für weitere Kontakte nur eure Einwilligung (Buchst. a).",
+      "Dieser Rechner ist ein unabhängiges Projekt und kein offizielles Angebot von Bella&Bona. Eure Daten gehen nicht an Bella&Bona, und es ruft niemand an. Bitte gebt nur eure eigenen Daten ein.",
+      "Gespeichert werden Name, Firma, E-Mail, Rolle, Telefon (falls angegeben), eure Rechnung, eure Einwilligungen im genauen Wortlaut und über welchen Link ihr gekommen seid. Damit wird die Vorlage erstellt, einmal per E-Mail verschickt und eine Aufgabe im Vertriebssystem dieses Projekts angelegt. Rechtsgrundlage ist eure Anfrage (Art. 6 Abs. 1 Buchst. b DSGVO), für weitere Kontakte nur eure Einwilligung (Buchst. a).",
       "Die Datenbank liegt bei Supabase in Irland, die Website bei Vercel, der Versand läuft über Gmail. Um Missbrauch zu verhindern, speichern wir einen Tag lang einen verschlüsselten Fingerabdruck der IP-Adresse. Es gibt keine Cookies und kein Tracking.",
       "Die Seite mit eurer Vorlage kann jeder öffnen, der den Link hat. Sie enthält den Firmennamen und die Zahlen, aber keine Namen oder Kontaktdaten.",
       "Auskunft, Widerruf und Löschung: Antwortet einfach auf die E-Mail, die ihr bekommen habt.",
@@ -118,7 +119,8 @@ Diese Mail kommt einmalig, weil jemand mit dieser Adresse die Vorlage angeforder
 };
 
 const en: typeof de = {
-  prototype: "Prototype from a case study, not an official Bella&Bona offer. Nobody will call you.",
+  notice: "Independent project, not an official Bella&Bona website.",
+  formNotice: "Your details go to an independent project, not to Bella&Bona. Nobody will call you.",
   values: (year, city) => `${year} tax values · for teams in and around ${city}`,
   headcount: "Employees on site",
   days: "Subsidised lunches per person and week",
@@ -189,11 +191,11 @@ const en: typeof de = {
     calculation: "Calculation and assumptions", sources: "Sources", missing: "This proposal does not exist or no longer exists.",
   },
   mail: {
-    from: "Lunch subsidy calculator (prototype)",
+    from: "Lunch subsidy calculator (independent)",
     subject: (year) => `Your sign-off proposal: lunch subsidy ${year}`,
     body: (m) => `Hello ${m.name},
 
-here is the proposal from the lunch subsidy calculator. The calculator is a prototype from a case study. This email does not come from Bella&Bona.
+here is the proposal from the lunch subsidy calculator. The calculator is an independent project. This email does not come from Bella&Bona.
 
 ${m.link}
 
@@ -208,8 +210,8 @@ You are getting this once, because someone requested the proposal with this addr
   privacyPage: {
     title: "What happens to your data",
     paragraphs: [
-      "This calculator is a prototype built for a case study. It is not an official Bella&Bona offer. If you try it out, please enter only your own details.",
-      "We store your name, company, email, role, phone (if given), your calculation, the exact wording of any consent, and which link brought you here. We use this to create the proposal, email it to you once and add a task to the prototype's sales system. The legal basis is your request (GDPR Art. 6(1)(b)); any further contact needs your consent (Art. 6(1)(a)).",
+      "This calculator is an independent project and not an official Bella&Bona offer. Your details do not go to Bella&Bona, and nobody will call you. Please enter only your own details.",
+      "We store your name, company, email, role, phone (if given), your calculation, the exact wording of any consent, and which link brought you here. We use this to create the proposal, email it to you once and add a task to this project's sales system. The legal basis is your request (GDPR Art. 6(1)(b)); any further contact needs your consent (Art. 6(1)(a)).",
       "The database is hosted by Supabase in Ireland, the website by Vercel, and email goes through Gmail. To prevent abuse we keep a keyed fingerprint of the IP address for one day. There are no cookies and no tracking.",
       "Anyone with the link can open your proposal page. It shows the company name and the numbers, but no names or contact details.",
       "Access, withdrawal and deletion: just reply to the email you received.",
