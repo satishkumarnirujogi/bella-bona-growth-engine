@@ -28,7 +28,8 @@ export function DraftAll({ campaignId, missing, topN }: { campaignId: string; mi
       // One request per lead keeps each within the hosting time limit. Three run side by side.
       const worker = async () => {
         for (let lead = leads.shift(); lead; lead = leads.shift()) {
-          const { error } = await draft(lead);
+          const response = await fetch(`/b2_outreach/draft/${lead}`, { method: "POST" });
+          const { error } = response.ok ? {} : await response.json().catch(() => ({ error: `Error ${response.status}` }));
           if (error) setErrors((all) => [...all, error]);
           setProgress((p) => p && { ...p, done: p.done + 1 });
         }
@@ -45,7 +46,7 @@ export function DraftAll({ campaignId, missing, topN }: { campaignId: string; mi
   return (
     <>
       <button className={css.primary} onClick={run} disabled={progress !== null}>
-        {progress ? `Writing ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…` : `Write drafts for the top ${topN}`}
+        {progress ? `Written ${progress.done} of ${progress.total}…` : `Write drafts for the top ${topN}`}
       </button>
       {errors.map((e, i) => <p key={i} role="alert" className={css.error}>{e}</p>)}
     </>
