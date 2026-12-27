@@ -51,3 +51,18 @@ export function htmlToPage(html: string, url: string): Page {
   root.querySelectorAll("script,style,noscript,svg,template").forEach((n) => n.remove());
   return { url, links, text: root.structuredText.replace(/[ \t\u00a0]+/g, " ").replace(/\n\s*\n+/g, "\n").trim() };
 }
+
+/** Shortens a page but keeps the lines around any address in one of the towns, which often stand at the very end. */
+export function excerpt(text: string, towns: string[], limit = 14_000): string {
+  if (text.length <= limit) return text;
+  const place = new RegExp(`\\b\\d{5}\\s+(?:${towns.map((t) => t.replace(/[^\p{L}\p{N} ]/gu, ".")).join("|")})`, "giu");
+  const kept = [...text.slice(limit).matchAll(place)].slice(0, 3).map((m) => text.slice(limit + m.index - 200, limit + m.index + 200));
+  return [text.slice(0, limit), ...kept].join("\n…\n");
+}
+
+/** Finds "Street 1, 90000 Town" by pattern, for when the model overlooks it. */
+export function findAddress(text: string, towns: string[]): { street: string; postal_code: string; city: string; quote: string } | null {
+  const town = towns.map((t) => t.replace(/[^\p{L}\p{N} ]/gu, ".")).join("|");
+  const m = text.match(new RegExp(`(\\p{Lu}[\\p{L}.\\- ]{2,40}\\s\\d{1,4}(?:\\s?[-–/]\\s?\\d{1,4})?\\s?[a-z]?)[\\s,|·•*]{1,12}(?:D[-– ]\\s?)?(\\d{5})\\s+(${town})(?![\\p{L}])`, "u"));
+  return m && { street: m[1].trim(), postal_code: m[2], city: m[3], quote: m[0] };
+}
