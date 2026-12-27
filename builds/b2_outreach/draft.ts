@@ -3,6 +3,7 @@ import type { ChatMessage } from "@/shared/ports";
 import { checkMessages, type DraftMessage } from "./check";
 import { describe, grounding, loadLead, loadSettings, pickPersona, sql } from "./context";
 import { textProvider } from "./providers";
+import { toEnglish, type English } from "./translate";
 
 const schema = (refs: string[]) => ({
   type: "object", additionalProperties: false, required: ["messages"],
@@ -85,6 +86,8 @@ ${outreach.steps.map((s, i) => `Step ${i + 1}: ${s.channel}, ${s.wait_days} days
       chat.push({ role: "assistant", content: answer.value }, { role: "user", content: `Fix these problems and return all messages again:\n${problems.join("\n")}` });
     }
     if (problems.length) throw new Error(`Draft failed the check: ${problems.join("; ")}`);
+    const english = await toEnglish(messages, lead.language, providers);
+    cost += english.costUsd;
 
     await db.begin(async (tx) => {
       const [sequence] = await tx<{ id: string }[]>`
@@ -94,14 +97,14 @@ ${outreach.steps.map((s, i) => `Step ${i + 1}: ${s.channel}, ${s.wait_days} days
           language = excluded.language, updated_at = now() returning id`;
       await tx`delete from b2_outreach.message where sequence_id = ${sequence.id}
         and step || ':' || channel <> all(${outreach.steps.map((s, i) => `${i + 1}:${s.channel}`)})`;
-      for (const message of messages) {
+      for (const [i, message] of messages.entries()) {
         const step = outreach.steps[message.step - 1];
         const [saved] = await tx<{ id: string }[]>`
           insert into b2_outreach.message (sequence_id, step, channel, wait_days, subject, body, facts_used)
           values (${sequence.id}, ${message.step}, ${step.channel}, ${step.wait_days}, ${message.subject}, ${message.body}, ${tx.json(message.facts_used)})
           on conflict (sequence_id, step, channel) do update set wait_days = excluded.wait_days, subject = excluded.subject,
             body = excluded.body, facts_used = excluded.facts_used, simulated_sent_at = null returning id`;
-        await requestApproval(tx, saved.id);
+        await requestApproval(tx, saved.id, english.value[i]);
       }
       await tx`update core.lead set stage = 'drafted' where id = ${leadId} and stage = 'new'`;
       await tx`update core.lead set next_step = 'Review the drafts', next_step_at = null where id = ${leadId} and stage = 'drafted'`;
@@ -119,11 +122,12 @@ ${outreach.steps.map((s, i) => `Step ${i + 1}: ${s.channel}, ${s.wait_days} days
 type Tx = Parameters<Parameters<ReturnType<typeof sql>["begin"]>[1]>[0];
 
 /** The preview keeps the {{name}} token, so that no personal data is copied out of this build. */
-export async function requestApproval(tx: Tx, messageId: string): Promise<void> {
+export async function requestApproval(tx: Tx, messageId: string, english: English | null): Promise<void> {
   await tx`
     insert into core.approval (lead_id, subject_type, subject_id, content_hash, title, preview)
     select s.lead_id, 'message', m.id, m.content_hash, c.name || ', step ' || m.step || ' (' || m.channel || ')',
            jsonb_build_object('subject', m.subject, 'body', m.body, 'based_on', m.facts_used)
+             || ${tx.json(english ? { ...(english.subject && { english_subject: english.subject }), english_body: english.body } : {})}::jsonb
       from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id
       join core.lead l on l.id = s.lead_id join core.company c on c.id = l.company_id
      where m.id = ${messageId}

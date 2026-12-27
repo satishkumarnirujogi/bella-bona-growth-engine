@@ -2,7 +2,7 @@ import type { Grounding, Step } from "./context";
 
 export type DraftMessage = { step: number; subject: string | null; body: string; facts_used: string[] };
 
-const numbersIn = (text: string) =>
+export const numbersIn = (text: string) =>
   (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => {
     // "1.000" and "1,000" are thousands, "7,90" and "7.90" are decimals.
     const thousands = /^\d{1,3}([.,]\d{3})+$/.test(n);
