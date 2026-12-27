@@ -33,7 +33,8 @@ export default async function Page() {
            st.label as stage, l.next_step, l.next_step_at,
            (select coalesce(json_agg(json_build_object('summary', e.summary, 'time', e.time) order by e.id), '[]')
               from core.event e where e.lead_id = l.id and e.source = 'b4_inbound'
-               and (e.data->>'submission_id' = s.id::text or e.time = s.created_at)) as events
+               and (e.data->>'submission_id' = s.id::text or e.time = s.created_at)
+                  or e.lead_id = l.id and e.type = 'call.completed' and e.time > s.created_at and 'phone' = any(c.consented_channels)) as events
       from b4_inbound.submission s
       join core.v_contact c on c.id = s.contact_id
       join core.lead l on l.id = s.lead_id

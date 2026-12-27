@@ -39,8 +39,8 @@ function nextWorkday(): Date {
 
 /** What sales should do. It never suggests a contact the person has not agreed to. */
 function nextStep(s: Submission, headcountMin: number): string {
+  if (s.callConsent) return "Call to offer a tasting (agreed to a call)"; // also for a small company: the person asked for it
   if (s.inputs.headcount < headcountMin) return `Below ${headcountMin} people on site: no active follow-up`;
-  if (s.callConsent) return "Call to offer a tasting (agreed to a call)";
   if (s.emailConsent) return "Email a tasting offer (agreed to email, not to a call)";
   return "Wait for a reply to the proposal (no consent to further contact)";
 }
@@ -115,7 +115,7 @@ export async function submit(raw: unknown, ip: string): Promise<{ id: string } |
       await tx`
         insert into core.event (type, campaign_id, lead_id, summary, data, is_simulated)
         values ('inbound.submitted', ${campaign.id}, ${lead}, ${`Lead magnet: ${s.inputs.headcount} on site`},
-                ${tx.json({ submission_id: id, contact_id: contact.id, call_consent: s.callConsent, email_consent: s.emailConsent })}, ${s.isTest})`;
+                ${tx.json({ submission_id: id, contact_id: contact.id, call_consent: s.callConsent, email_consent: s.emailConsent, language: s.lang })}, ${s.isTest})`;
 
       // The first follow-up is a task for sales. It is saved together with the lead, so it cannot get lost.
       const [task] = await tx<{ id: string }[]>`

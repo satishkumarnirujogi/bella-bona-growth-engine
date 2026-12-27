@@ -21,6 +21,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
   const [wanted, setWanted] = useState(() => taxFreeSubsidy(tenth((prices.min + prices.max) / 2), rule));
   const [error, setError] = useState<FieldError | null>(null);
   const [doneId, setDoneId] = useState<string | null>(null);
+  const [callRequested, setCallRequested] = useState(false);
   const [pending, startTransition] = useTransition();
   const requestId = useRef<string>(undefined);
 
@@ -50,6 +51,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
         });
         if ("id" in answer) {
           setError(null);
+          setCallRequested(form.has("callConsent"));
           setDoneId(answer.id);
         } else setError(answer.error);
       } catch {
@@ -127,6 +129,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
           <div role="status">
             <h2 id="form-title">{t.doneTitle}</h2>
             <p>{t.doneMail}</p>
+            {callRequested && <p>{t.doneCall}</p>}
             <Link className={styles.primary} href={`/b4_inbound/memo/${doneId}`}>{t.open}</Link>
           </div>
         ) : (
@@ -159,7 +162,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
               <div className={styles.trap} aria-hidden="true"><input name="website" tabIndex={-1} autoComplete="off" /></div>
               <div className={styles.consents}>
                 <label><input type="checkbox" name="emailConsent" /><span>{t.emailConsent} ({t.optional})</span></label>
-                <label><input type="checkbox" name="callConsent" /><span>{t.callConsent} ({t.optional})</span></label>
+                <label><input type="checkbox" name="callConsent" /><span>{t.callConsent} ({t.optional}) <small>{t.callNote}</small></span></label>
               </div>
               {error && <p className={styles.error} role="alert">{t.errors[error]}</p>}
               <button className={styles.primary} disabled={pending}>{pending ? t.sending : t.submit}</button>
