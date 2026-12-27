@@ -1,5 +1,16 @@
 {
   "name": "b1_leads",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "node-html-parser": "^9.0.23"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.16"
+  },
+  "type": "module",
+  "scripts": {
+    "leads": "tsx --conditions=react-server cli.ts",
+    "test": "tsx --test engine.test.ts"
+  }
 }

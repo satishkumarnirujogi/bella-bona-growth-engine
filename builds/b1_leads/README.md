@@ -1,0 +1,23 @@
+# Lead engine
+
+Turns one `core.campaign` row into a ranked list of companies.
+
+1. **Find.** Web searches and job ads name companies. The searches are rows in `b1_leads.search_term`.
+2. **Check.** For each company it reads the website, legal notice, career pages and news. A model picks out facts with a word-for-word quote. Code drops any fact whose quote is not in the source.
+3. **Score.** `scoring.ts` gives 0 to 100 points and a reason for each part. It uses saved data only, so weights can be changed and tried for free ("Score again").
+
+Companies that do not fit stay in `b1_leads.candidate` with the reason.
+
+| Run it | How |
+| --- | --- |
+| By click | `/b1_leads`, "Find and rank companies" |
+| From a terminal | `npm run leads -w builds/b1_leads -- run nuremberg` |
+| On a schedule | `POST /b1_leads/run?campaign=nuremberg&every_days=7` every few minutes, with the console password (basic auth). Not set up yet. |
+| For another city | Add a `core.campaign` row and run it |
+
+Campaign `config` keys it reads: `nearby_towns`, `radius_km`, `city_aliases`, `target_leads` (60), `max_companies` (160).
+Extra keys in the `icp` setting: `single_site_max` (250), `hq_share` (0.4), `signal_max_age_days` (540), `persona_order`.
+
+Needs `DATABASE_URL_B1_LEADS`, `OPENROUTER_API_KEY` and `FIRECRAWL_API_KEY`. Test with `npm test -w builds/b1_leads` after `npm run db:local`.
+
+Limits: headcount on site is often an estimate (marked as such, with 20% fewer size points). "Canteen not stated" is not proof that there is none. The job board interface of the Bundesagentur für Arbeit is public but not officially documented.
