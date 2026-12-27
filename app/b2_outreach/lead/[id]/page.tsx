@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getT } from "@/app/language/server";
 import type { Line } from "@/builds/b2_outreach/call";
 import { grounding, listPersonas, loadLead, loadSettings, pickPersona, sql } from "@/builds/b2_outreach/context";
 import { VOICES } from "@/builds/b2_outreach/providers";
@@ -20,6 +21,7 @@ type CallRow = {
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const t = await getT();
   const db = sql();
   const { lead, contact } = await loadLead(id);
   const [settings, personas, messages, [sequence], calls, events, tasks, [stage]] = await Promise.all([
@@ -36,7 +38,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   ]);
   const persona = await pickPersona(sequence?.persona, contact);
   const known = grounding(lead);
-  const show = (date: Date) => date.toLocaleString("en-GB", { timeZone: settings.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const show = (date: Date) => t.date(date, { timeZone: settings.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const recordings = new Map<string, string>();
   for (const call of calls) {
     if (!call.recording_path) continue;
@@ -47,59 +49,66 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <main className={css.page}>
       <SyncEvents />
-      <p><Link href={`/b2_outreach?campaign=${lead.campaign_key}`}>All companies</Link></p>
-      <p className={css.notice}>Simulation. Nothing on these pages can send a message or call a real number.</p>
+      <p><Link href={`/b2_outreach?campaign=${lead.campaign_key}`}>{t("All companies")}</Link></p>
+      <p className={css.notice}>{t("Simulation. Nothing on these pages can send a message or call a real number.")}</p>
       <h1>{lead.company_name}</h1>
-      <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry, lead.city].filter(Boolean).join(" · ")}</p>
+      <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry && t.stored(lead.industry), lead.city].filter(Boolean).join(" · ")}</p>
 
-      <section className={css.crm} aria-label="CRM record">
+      <section className={css.crm} aria-label={t("CRM record")}>
         <dl>
-          <div><dt>Status</dt><dd>{stage?.label ?? lead.stage}</dd></div>
-          <div><dt>Next step</dt><dd>{lead.next_step ?? "–"}</dd></div>
-          <div><dt>When</dt><dd>{lead.next_step_at ? show(lead.next_step_at) : "–"}</dd></div>
-          <div><dt>Score</dt><dd>{lead.score ?? "–"}{lead.score !== null && ` (rank ${lead.rank})`}</dd></div>
+          <div><dt>{t("Status")}</dt><dd>{t.stored(stage?.label ?? lead.stage)}</dd></div>
+          <div><dt>{t("Next step")}</dt><dd>{lead.next_step ? t.stored(lead.next_step) : "–"}</dd></div>
+          <div><dt>{t("When")}</dt><dd>{lead.next_step_at ? show(lead.next_step_at) : "–"}</dd></div>
+          <div><dt>{t("Score")}</dt><dd>{lead.score ?? "–"}{lead.score !== null && ` (${t("rank {n}", { n: lead.rank })})`}</dd></div>
         </dl>
-        {lead.summary && <p>{lead.summary}</p>}
-        {tasks.length > 0 && <ul>{tasks.map((t) => <li key={t.id}>To do: {t.title}{t.due_at && ` (${show(t.due_at)})`}</li>)}</ul>}
+        {lead.summary && <p>{t.stored(lead.summary)}</p>}
+        {tasks.length > 0 && <ul>{tasks.map((task) => <li key={task.id}>{t("To do: {task}", { task: t.stored(task.title) })}{task.due_at && ` (${show(task.due_at)})`}</li>)}</ul>}
       </section>
 
       <section>
-        <h2>Practice call</h2>
-        <p>You play the prospect. {contact?.consented_channels.includes("phone")
-          ? "This person agreed to phone calls, but calls stay simulated in the trial."
-          : "A real call would not be allowed: this person has not agreed to phone calls (UWG §7)."}</p>
+        <h2>{t("Practice call")}</h2>
+        <p>{t("You play the prospect.")} {contact?.consented_channels.includes("phone")
+          ? t("This person agreed to phone calls, but calls stay simulated in the trial.")
+          : t("A real call would not be allowed: this person has not agreed to phone calls (UWG §7).")}</p>
         <CallPanel leadId={id} persona={persona.key} personas={personas} languages={settings.outreach.call_languages}
-          voices={settings.providers.speech?.model ? [{ key: "setting", label: "From the settings" }] : VOICES.map(({ key, label }) => ({ key, label }))}
+          voices={settings.providers.speech?.model ? [{ key: "setting", label: t("From the settings") }] : VOICES.map(({ key, label }) => ({ key, label }))}
           fileName={`call-${lead.campaign_key}-${lead.rank}`} />
         {calls.map((call) => (
           <article key={call.id} className={css.card}>
-            <h3>{call.outcome.replaceAll("_", " ")}{call.booked_for && `, ${show(call.booked_for)}`}</h3>
-            <small>{show(call.started_at)} · cost ${call.cost_usd.toFixed(4)}</small>
-            <p>{call.summary}</p>
+            <h3>{t.stored(call.outcome.replaceAll("_", " "))}{call.booked_for && `, ${show(call.booked_for)}`}</h3>
+            <small>{show(call.started_at)} · {t("cost {amount}", { amount: t.usd(call.cost_usd, 4) })}</small>
+            <p>{call.summary && t.stored(call.summary)}</p>
             {recordings.has(call.id) && <audio controls preload="none" src={recordings.get(call.id)} />}
             {call.objections.length > 0 && (
-              <ul>{call.objections.map((o, i) => <li key={i}><strong>{o.type}</strong> ({o.resolved ? "resolved" : "open"}): “{o.said}” Answer: {o.answer}</li>)}</ul>
+              <ul>{call.objections.map((o, i) => <li key={i}><strong>{t.stored(o.type)}</strong> ({o.resolved ? t("resolved") : t("open")}): “{o.said}” {t("Answer: {answer}", { answer: o.answer })}</li>)}</ul>
             )}
-            <details><summary>Transcript</summary>
-              {call.transcript.map((l, i) => <p key={i}><strong>{l.role === "agent" ? "Agent" : "Prospect"}:</strong> {l.text}</p>)}
+            <details><summary>{t("Transcript")}</summary>
+              {call.transcript.map((l, i) => <p key={i}><strong>{l.role === "agent" ? t("Agent") : t("Prospect")}:</strong> {l.text}</p>)}
             </details>
           </article>
         ))}
       </section>
 
       <section>
-        <h2>Messages</h2>
+        <h2>{t("Messages")}</h2>
         <DraftOne key={persona.key} leadId={id} persona={persona.key} personas={personas} hasDraft={messages.length > 0} />
         {messages.map((m) => (
           <article key={m.id} className={css.card}>
-            <h3>Step {m.step}: {m.channel === "linkedin" ? "LinkedIn" : "Email"}{m.wait_days > 0 && `, ${m.wait_days} days later`}
-              <span className={css[m.status]}>{m.status}</span></h3>
+            <h3>{t("Step {n}: {channel}", { n: m.step, channel: t.stored(m.channel === "linkedin" ? "LinkedIn" : "Email") })}{m.wait_days > 0 && `, ${t("{n} days later", { n: m.wait_days })}`}
+              <span className={css[m.status]}>{t.stored(m.status)}</span></h3>
             {m.subject && <p><strong>{m.subject}</strong></p>}
             <p className={css.body}>{m.body.replaceAll("{{name}}", contact?.full_name ?? "")}</p>
-            {m.note && <p>Reviewer: {m.note}</p>}
-            {m.facts_used.length > 0 && <small className={css.sources}>Based on: {m.facts_used.map((ref, i) => {
+            {t.lang === "en" && m.english_body && (
+              <aside className={css.translation} lang="en">
+                <h4>{t("English translation, only for reading")}</h4>
+                {m.english_subject && <p><strong>{m.english_subject}</strong></p>}
+                <p>{m.english_body.replaceAll("{{name}}", contact?.full_name ?? "")}</p>
+              </aside>
+            )}
+            {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
+            {m.facts_used.length > 0 && <small className={css.sources}>{t("Based on:")} {m.facts_used.map((ref, i) => {
               const fact = known.find((k) => k.ref === ref);
-              return <span key={ref}>{i > 0 && "; "}{fact?.source_url ? <a href={fact.source_url} rel="noreferrer" target="_blank">{fact.text}</a> : fact?.text ?? ref}</span>;
+              return <span key={ref}>{i > 0 && "; "}{fact?.source_url ? <a href={fact.source_url} rel="noreferrer" target="_blank">{t.stored(fact.text)}</a> : t.stored(fact?.text ?? ref)}</span>;
             })}</small>}
             <EditMessage id={m.id} subject={m.subject} body={m.body} />
           </article>
@@ -108,8 +117,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       </section>
 
       <section>
-        <h2>Timeline</h2>
-        <ul>{events.map((e) => <li key={e.id}>{show(e.time)}: {e.summary ?? e.label}{e.is_simulated && !/simulat/i.test(e.summary ?? "") && " (simulated)"}</li>)}</ul>
+        <h2>{t("Timeline")}</h2>
+        <ul>{events.map((e) => <li key={e.id}>{show(e.time)}: {t.stored(e.summary ?? e.label)}{e.is_simulated && !/simulat/i.test(e.summary ?? "") && ` (${t("simulated")})`}</li>)}</ul>
       </section>
     </main>
   );

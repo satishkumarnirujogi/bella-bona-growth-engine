@@ -1,12 +1,12 @@
 import "server-only";
 import { db } from "@/shared/db";
 
-export type Pending = { id: string; title: string; preview: Record<string, unknown> };
+export type Pending = { id: string; subject_type: string; title: string; preview: Record<string, unknown> };
 export type Group = { key: string; title: string; items: Pending[] };
 
 /** Waiting drafts, grouped by company. Only the newest version of a draft counts: an edited draft asks again. */
 export async function listPending(): Promise<Group[]> {
-  const rows = await db("b0_console")<(Pending & { lead_id: string | null; company: string | null; subject_type: string })[]>`
+  const rows = await db("b0_console")<(Pending & { lead_id: string | null; company: string | null })[]>`
     select a.id, a.title, a.preview, a.lead_id, a.subject_type, v.company_name as company
       from (select distinct on (subject_type, subject_id) * from core.approval order by subject_type, subject_id, created_at desc) a
       left join core.v_lead v on v.lead_id = a.lead_id
@@ -15,7 +15,7 @@ export async function listPending(): Promise<Group[]> {
   for (const { id, title, preview, lead_id, company, subject_type } of rows) {
     const key = lead_id ?? subject_type;
     if (!groups.has(key)) groups.set(key, { key, title: company ?? `Drafts of type ${subject_type}`, items: [] });
-    groups.get(key)!.items.push({ id, title, preview });
+    groups.get(key)!.items.push({ id, subject_type, title, preview });
   }
   return [...groups.values()];
 }

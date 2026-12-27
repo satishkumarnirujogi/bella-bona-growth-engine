@@ -10,3 +10,6 @@
 .bar button:disabled { opacity: 0.5; cursor: default; }
 .bar button.approve { background: #1d6b45; color: #fff; border-color: #1d6b45; }
 .bar input { flex: 1; min-width: 14rem; }
+.head { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: space-between; align-items: start; }
+.head select { font: inherit; padding: 0.3rem 0.5rem; margin-left: auto; }
+.hint { margin: 0.6rem 0 0; font-size: 0.9rem; opacity: 0.8; }

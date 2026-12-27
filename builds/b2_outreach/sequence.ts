@@ -5,12 +5,15 @@ import { requestApproval } from "./draft";
 export type Message = {
   id: string; step: number; channel: string; wait_days: number; subject: string | null; body: string;
   facts_used: string[]; simulated_sent_at: Date | null; status: "pending" | "approved" | "rejected"; note: string | null;
+  /** Only for reading. It belongs to this exact version, so an edited message has none. */
+  english_subject: string | null; english_body: string | null;
 };
 
 export async function loadMessages(leadId: string): Promise<Message[]> {
   return sql()<Message[]>`
     select m.id, m.step, m.channel, m.wait_days, m.subject, m.body, m.facts_used, m.simulated_sent_at,
-           coalesce(a.status, 'pending') as status, a.note
+           coalesce(a.status, 'pending') as status, a.note,
+           a.preview->>'english_subject' as english_subject, a.preview->>'english_body' as english_body
       from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id
       left join core.approval a on a.subject_type = 'message' and a.subject_id = m.id and a.content_hash = m.content_hash
      where s.lead_id = ${leadId} order by m.step`;

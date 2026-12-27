@@ -39,3 +39,6 @@
 .error { color: light-dark(#a11d1d, #ff9a9a); }
 .good { font-weight: 600; }
 .sources { display: block; margin-bottom: 0.6rem; }
+.translation { max-width: 42rem; margin: 0.8rem 0; padding: 0.6rem 0.9rem; border-left: 3px solid #1d6b45; background: color-mix(in srgb, currentColor 6%, transparent); white-space: pre-wrap; }
+.translation h4 { margin: 0 0 0.4rem; font-size: 0.9rem; }
+.translation p { margin: 0.4rem 0 0; }

@@ -1,19 +1,22 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/app/language/client";
+import type { Text } from "@/app/language";
 import type { CallPart } from "@/builds/b2_outreach/call";
 import { call as startCall } from "../../actions";
 import css from "../../outreach.module.css";
 import { CallAudio } from "./call-audio";
 
 type State = "idle" | "connecting" | "thinking" | "speaking" | "listening" | "filing";
-const LABEL: Record<State, string> = {
-  idle: "", connecting: "Connecting…", thinking: "Agent is thinking…", speaking: "Agent is speaking", listening: "Your turn, just speak", filing: "Writing the result to the CRM…",
+const LABEL: Record<Exclude<State, "idle">, Text> = {
+  connecting: "Connecting…", thinking: "Agent is thinking…", speaking: "Agent is speaking", listening: "Your turn, just speak", filing: "Writing the result to the CRM…",
 };
 
 export function CallPanel(props: {
   leadId: string; persona: string; personas: { key: string; label: string }[]; languages: string[]; voices: { key: string; label: string }[]; fileName: string;
 }) {
+  const t = useT();
   const router = useRouter();
   const [state, setState] = useState<State>("idle");
   const [lines, setLines] = useState<{ who: "Agent" | "You"; text: string }[]>([]);
@@ -106,44 +109,43 @@ export function CallPanel(props: {
     router.refresh();
   }
 
-  const active = state !== "idle";
   return (
     <div className={css.call}>
-      {!active && (
+      {state === "idle" && (
         <div className={css.bar}>
-          <label>Language <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-            {props.languages.map((l) => <option key={l} value={l}>{new Intl.DisplayNames("en", { type: "language" }).of(l.split("-")[0])}</option>)}
+          <label>{t("Language")} <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+            {props.languages.map((l) => <option key={l} value={l}>{new Intl.DisplayNames(t.lang, { type: "language" }).of(l.split("-")[0])}</option>)}
           </select></label>
-          <label>You are <select value={persona} onChange={(e) => setPersona(e.target.value)}>
-            {props.personas.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          <label>{t("You are")} <select value={persona} onChange={(e) => setPersona(e.target.value)}>
+            {props.personas.map((p) => <option key={p.key} value={p.key}>{t.stored(p.label)}</option>)}
           </select></label>
-          <label>Voice <select value={voice} onChange={(e) => setVoice(e.target.value)}>
-            {props.voices.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+          <label>{t("Voice")} <select value={voice} onChange={(e) => setVoice(e.target.value)}>
+            {props.voices.map((v) => <option key={v.key} value={v.key}>{t.stored(v.label)}</option>)}
           </select></label>
-          <label><input type="checkbox" checked={microphone} onChange={(e) => setMicrophone(e.target.checked)} /> Use my microphone</label>
-          <button className={css.primary} onClick={start}>Start call</button>
+          <label><input type="checkbox" checked={microphone} onChange={(e) => setMicrophone(e.target.checked)} /> {t("Use my microphone")}</label>
+          <button className={css.primary} onClick={start}>{t("Start call")}</button>
         </div>
       )}
-      {active && (
+      {state !== "idle" && (
         <div className={css.bar}>
-          <span className={css.state} data-state={state} role="status">{LABEL[state]}</span>
-          {state === "listening" && microphone && <button onClick={() => audio.current?.stopListening()}>I am done speaking</button>}
-          <button onClick={finish} disabled={state === "connecting" || state === "filing"}>Hang up</button>
+          <span className={css.state} data-state={state} role="status">{t(LABEL[state])}</span>
+          {state === "listening" && microphone && <button onClick={() => audio.current?.stopListening()}>{t("I am done speaking")}</button>}
+          <button onClick={finish} disabled={state === "connecting" || state === "filing"}>{t("Hang up")}</button>
         </div>
       )}
-      <div aria-live="polite">{lines.map((l, i) => <p key={i} className={l.who === "You" ? css.you : css.agent}><strong>{l.who}</strong> {l.text}</p>)}</div>
+      <div aria-live="polite">{lines.map((l, i) => <p key={i} className={l.who === "You" ? css.you : css.agent}><strong>{t(l.who)}</strong> {l.text}</p>)}</div>
       {state === "listening" && !microphone && (
         <form className={css.bar} onSubmit={(e) => {
           e.preventDefault();
           const text = String(new FormData(e.currentTarget).get("text")).trim();
           if (text) void turn(text);
         }}>
-          <input name="text" aria-label="Your answer" placeholder="Type what the prospect says" autoFocus autoComplete="off" />
-          <button>Say it</button>
+          <input name="text" aria-label={t("Your answer")} placeholder={t("Type what the prospect says")} autoFocus autoComplete="off" />
+          <button>{t("Say it")}</button>
         </form>
       )}
-      {error && <p role="alert" className={css.error}>{error}</p>}
-      {download && <p><a href={download.url} download={download.name}>Download the recording</a></p>}
+      {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
+      {download && <p><a href={download.url} download={download.name}>{t("Download the recording")}</a></p>}
     </div>
   );
 }
