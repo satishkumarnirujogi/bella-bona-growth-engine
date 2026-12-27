@@ -1,0 +1,115 @@
+// Needs the scratch database from `npm run db:local`. All companies here are fictional and no network is used.
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import postgres from "postgres";
+import { leadsCsv } from "./csv";
+import { rescore, startRun, step } from "./engine";
+import { companyKey, htmlToPage, names, numbersIn, quoted } from "./evidence";
+import { disallowed, ProviderError, type Providers } from "./providers";
+import { score } from "./scoring";
+
+const base = "localhost:5432/bb_scratch";
+const sql = postgres(process.env.DATABASE_URL_B1_LEADS ?? `postgresql://b1_leads:local@${base}`, { max: 3 });
+const consoleSql = postgres(process.env.DATABASE_URL_B0_CONSOLE ?? `postgresql://b0_console:local@${base}`, { max: 1 });
+after(async () => { await sql.end(); await consoleSql.end(); });
+
+test("evidence helpers", () => {
+  assert.deepEqual(numbersIn("rund 1.200 Mitarbeiter, 8,500 worldwide, seit 1966"), [1200, 8500, 1966]);
+  assert.equal(companyKey("Muster & Söhne GmbH & Co. KG"), companyKey("Muster & Söhne"));
+  assert.equal(companyKey("DATEV e.G."), "datev");
+  assert.ok(quoted("320 Mitarbeiter", "Wir sind  320\nMitarbeiter."));
+  assert.ok(!quoted("20 Mitarbeiter", "Wir sind 320 Mitarbeiter."));
+  assert.ok(!names("Alpha GmbH", "Alphabet Inc"));
+  const page = htmlToPage('<p>Hallo&nbsp;Welt</p><script>x()</script><a href="/impressum">Impressum</a>', "https://a.example/");
+  assert.match(page.text, /Hallo Welt/);
+  assert.doesNotMatch(page.text, /x\(\)/);
+  assert.equal(page.links[0].url, "https://a.example/impressum");
+});
+
+test("robots.txt rules", () => {
+  const rules = disallowed("User-agent: Bad\nDisallow: /\n\nUser-agent: *\nDisallow: /intern\nDisallow: /*.pdf$\nDisallow:");
+  const blocked = (path: string) => rules.some((r) => r.test(path));
+  assert.ok(blocked("/intern/x") && blocked("/a/b.pdf"));
+  assert.ok(!blocked("/") && !blocked("/karriere"));
+});
+
+const icp = { headcount_min: 50, headcount_max: null, industries: ["tech"] };
+const weights = { size_fit: 25, industry_fit: 15, canteen_fit: 20, signals: 30, decision_maker: 10 };
+test("a canteen, a stale signal and an estimate each cost points", () => {
+  const signal = { type: "office_move", label: "Move", points: 10, ageDays: 5, undated: false };
+  const good = { industry: "tech", headcount: { value: 300, isEstimate: false }, hasCanteen: false, lunchSolution: null, signals: [signal], contact: { role: "HR", persona: "hr" } };
+  assert.equal(score(good, weights, icp).total, 25 + 15 + 20 + 10 + 10);
+  assert.equal(score({ ...good, hasCanteen: true }, weights, icp).total, 60);
+  assert.equal(score({ ...good, signals: [{ ...signal, ageDays: 200 }, { ...signal, ageDays: 9999 }] }, weights, icp).total, 75);
+  assert.equal(score({ ...good, headcount: { value: 300, isEstimate: true } }, weights, icp).total, 75);
+});
+
+// Two fictional companies; the "model" makes some claims the pages do not support.
+function fakes(city: string): Providers {
+  const site: Record<string, string> = {
+    "https://alpha.example/": "Alpha Test GmbH. Wir sind 320 Mitarbeiter in Teststadt. Essenszuschuss für alle. ",
+    "https://alpha.example/impressum": `Alpha Test GmbH, Weg 1, 90000 ${city}. Personalleitung: Erika Muster. `,
+    "https://beta.example/": `Beta Test GmbH, Weg 2, 90001 ${city}. Wir sind 12 Mitarbeiter. `,
+  };
+  const news = { url: "https://news.example/alpha", title: "Alpha Test GmbH zieht um", snippet: "Alpha Test GmbH bezieht im Januar 2026 ein neues Büro." };
+  return {
+    jobs: { jobs: async ({ role }) => ({ total: role ? 1 : 14, url: "https://jobs.example/s", ads: role === "Office Manager" ? [{ employer: "Alpha Test GmbH", title: "Office Manager (m/w/d)", url: "https://jobs.example/1", date: new Date().toISOString().slice(0, 10), place: city }] : [] }) },
+    pages: { read: async (url) => (site[url] ? { url, text: site[url].repeat(2), links: url === "https://alpha.example/" ? [{ url: "https://alpha.example/impressum", text: "Impressum" }] : [] } : null) },
+    search: { search: async (q) => ({ costUsd: 0, model: "fake", value: /umzug/i.test(q) && q.startsWith("Alpha") ? [news]
+      : ["alpha", "beta"].filter((n) => !/^(alpha|beta) test/i.test(q) || q.toLowerCase().startsWith(n)).map((n) => ({ url: `https://${n}.example/`, title: `${n} Test GmbH`, snippet: "" })) }) },
+    text: { complete: async (messages, schema) => {
+      const keys = Object.keys((schema as any).properties), content = messages[1].content, alpha = messages[0].content.includes('"Alpha');
+      const answer = keys[0] === "companies" ? { companies: [{ name: "Alpha Test GmbH", source: 0 }, { name: "Beta Test GmbH", source: 1 }, { name: "Erfunden AG", source: 0 }] }
+        : keys[0] === "source" ? { source: 0 }
+        : keys[0] === "signals" ? { signals: [
+            { type: "office_move", title: "Moves to a new office", date: "2026-01-01", source: (content.match(/<source /g) ?? []).length - 1, quote: "bezieht im Januar 2026 ein neues Büro" },
+            { type: "funding", title: "Invented", date: null, source: 0, quote: "erhält 5 Millionen Euro" }] }
+        : { kind: "company", industry: "tech", lunch_solution: alpha ? { description: "Meal subsidy", source: 0, quote: "Essenszuschuss für alle" } : null, benefits: null,
+            address: { street: "Weg", postal_code: alpha ? "90000" : "90001", city, source: alpha ? 1 : 0, quote: `${alpha ? "90000" : "90001"} ${city}` },
+            headcounts: alpha ? [{ number: 320, scope: "site", source: 0, quote: "320 Mitarbeiter in Teststadt" }, { number: 9000, scope: "site", source: 0, quote: "320 Mitarbeiter" }] : [{ number: 12, scope: "total", source: 0, quote: "12 Mitarbeiter" }],
+            canteen: { has_canteen: true, source: 0, quote: "eigene Kantine" },
+            people: alpha ? [{ name: "Max Erfunden", role: "Office Manager", persona: "office_manager", source: 0, quote: "Max Erfunden" }, { name: "Erika Muster", role: "Personalleitung", persona: "hr", source: 1, quote: "Personalleitung: Erika Muster" }] : [] };
+      return { value: JSON.stringify(answer), costUsd: 0.001, model: "fake" };
+    } },
+  };
+}
+
+test("a new city runs from its campaign row alone, and unsupported claims are dropped", async () => {
+  const city = "Teststadt", key = `t-${Date.now()}`;
+  await consoleSql`insert into core.campaign (key, city, config) values (${key}, ${city}, '{"radius_km":10}')`;
+  const go = async () => {
+    const run = await startRun(sql, key);
+    assert.equal(await startRun(sql, key), run, "an open run is continued, not doubled");
+    for (let i = 0; i < 100; i++) if ((await step(sql, run, () => fakes(city))).done) return run;
+    assert.fail("run did not finish");
+  };
+
+  const broken = await startRun(sql, key);
+  await assert.rejects(step(sql, broken, () => ({ ...fakes(city), jobs: { jobs: async () => { throw new ProviderError("down"); } } })));
+  const run = await go();
+  assert.equal(run, broken, "a run goes on after a service was down");
+
+  const leads = await sql`select * from core.v_lead where campaign_key = ${key}`;
+  assert.deepEqual(leads.map((l) => l.company_name), ["Alpha Test GmbH"]);
+  const [lead] = leads;
+  assert.equal(lead.facts.headcount_onsite.value, 320);
+  assert.equal(lead.facts.has_canteen.value, null, "a canteen without proof stays unknown");
+  assert.deepEqual(lead.signals.map((s: any) => s.type).sort(), ["headcount_growth", "hiring_office_hr", "office_move"]);
+  const contacts = await sql`select full_name from core.contact where company_id = ${lead.company_id}`;
+  assert.deepEqual(contacts.map((c) => c.full_name), ["Erika Muster"]);
+  const turnedDown = await sql`select name, reason from b1_leads.candidate c join core.campaign k on k.id = c.campaign_id where k.key = ${key} and status = 'rejected'`;
+  assert.match(turnedDown.find((c) => c.name.startsWith("Beta"))!.reason, /Too small/);
+  assert.ok(!turnedDown.some((c) => c.name.startsWith("Erfunden")));
+  const [{ cost_usd, stats }] = await sql`select cost_usd::float, stats from core.run where id = ${run}`;
+  assert.ok(cost_usd > 0 && stats.searches > 0 && stats.leads === 1);
+
+  await go(); // again: no duplicates, no second event while the score is the same
+  assert.equal((await sql`select count(*)::int as n from core.v_lead where campaign_key = ${key}`)[0].n, 1);
+  assert.equal((await sql`select count(*)::int as n from core.event where lead_id = ${lead.lead_id} and type = 'lead.scored'`)[0].n, 1);
+
+  await consoleSql`insert into core.setting (campaign_id, key, value) select id, 'scoring', '{"industry_fit":0}' from core.campaign where key = ${key}`;
+  assert.equal(await rescore(sql, key), 1);
+  const [again] = await sql`select score::float from core.v_lead where campaign_key = ${key}`;
+  assert.equal(again.score, Number(lead.score) - 15);
+  assert.match(await leadsCsv(sql, key), /Alpha Test GmbH/);
+});
