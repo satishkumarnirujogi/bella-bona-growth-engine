@@ -13,11 +13,11 @@ export type Lead = {
   stage: string; next_step: string | null; next_step_at: Date | null; summary: string | null;
   facts: Record<string, Fact>; signals: Signal[];
 };
-export type Contact = { id: string; full_name: string; role_title: string | null; persona: string | null; consented_channels: string[] };
+export type Contact = { id: string; full_name: string; role_title: string | null; persona: string | null; source_url: string | null; consented_channels: string[] };
 export type Persona = { key: string; label: string; cares_about: string[] };
 export type Step = { channel: string; wait_days: number };
 export type Outreach = {
-  top_n: number; min_steps: number; steps: Step[]; call_languages: string[]; calendar: Calendar; call: CallRules;
+  top_n: number; min_steps: number; steps: Step[]; call_languages: string[]; calendar: Calendar; call: CallRules; linkedin: { sender: string; page_url: string };
 };
 
 const DEFAULT_STEPS: Step[] = [
@@ -55,6 +55,7 @@ export async function loadSettings(campaignId: string) {
     call_languages: row.outreach?.call_languages ?? row.outreach?.call?.languages ?? [...new Set([row.language, "en-GB"])],
     calendar: { ...DEFAULT_CALENDAR, ...row.outreach?.calendar },
     call: { ...DEFAULT_CALL, ...row.outreach?.call },
+    linkedin: { sender: "", page_url: "", ...row.outreach?.linkedin },
   };
   if (outreach.steps.length < outreach.min_steps) throw new Error("The outreach setting has fewer steps than min_steps");
   return {
@@ -82,7 +83,7 @@ export async function loadLead(leadId: string, wanted: string | "consented" | nu
              - coalesce((core.get_setting(${lead.campaign_id}, 'icp')->>'signal_max_age_days')::int, 540) as usable
       from core.signal s where s.company_id = ${lead.company_id} order by s.observed_at desc`;
   const [contact] = await sql()<Contact[]>`
-    select v.id, v.full_name, v.role_title, v.persona, v.consented_channels
+    select v.id, v.full_name, v.role_title, v.persona, v.source_url, v.consented_channels
       from core.v_contact v join core.lead l on l.company_id = v.company_id
      where l.id = ${leadId}
      order by v.id::text = ${wanted} desc nulls last, (${wanted} = 'consented' and 'phone' = any(v.consented_channels)) desc nulls last, v.is_decision_maker desc, v.created_at limit 1`;

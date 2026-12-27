@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const campaign = new URL(request.url).searchParams.get("campaign") ?? "";
   if (!/^[a-z0-9_-]+$/i.test(campaign)) return new Response("Bad request", { status: 400 });
   const rows = await sql()<Row[]>`
-    select v.place as rank, v.score::float as score, v.company_name, k.full_name as contact, k.role_title, p.label as persona,
+    select v.place as rank, v.score::float as score, v.company_name, k.full_name as contact, k.role_title, coalesce(s.role, p.label) as persona,
            m.step, m.channel, m.wait_days, m.subject, m.body, core.is_approved('message', m.id, m.content_hash) as approved,
            a.preview->>'english_subject' as english_subject, a.preview->>'english_body' as english_body
       from b2_outreach.sequence s join b2_outreach.message m on m.sequence_id = s.id

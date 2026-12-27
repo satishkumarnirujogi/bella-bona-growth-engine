@@ -48,13 +48,14 @@ async function translateEdit(messageId: string, text: { subject: string | null; 
   return english;
 }
 
-/** SIMULATION. Marks the sequence as sent if, and only if, a person approved every message. No code here can send anything. */
-export async function simulateSend(leadId: string): Promise<void> {
+/** SIMULATION. Marks one message, or the whole sequence, as sent if, and only if, a person approved it. No code here can send anything. */
+export async function simulateSend(leadId: string, messageId?: string): Promise<void> {
   await sql().begin(async (tx) => {
     const messages = await tx<{ id: string; approved: boolean }[]>`
       select m.id, core.is_approved('message', m.id, m.content_hash) as approved
-        from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = ${leadId} for update of m`;
-    if (messages.length === 0 || messages.some((m) => !m.approved)) throw new Error("Every message has to be approved first");
+        from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = ${leadId}
+         and m.id = coalesce(${messageId ?? null}::uuid, m.id) for update of m`;
+    if (messages.length === 0 || messages.some((m) => !m.approved)) throw new Error(messageId ? "This message has to be approved first" : "Every message has to be approved first");
     const [lead] = await tx<{ stage: string }[]>`select stage from core.lead where id = ${leadId}`;
     if (lead.stage === "lost") throw new Error("This company said no, so nothing more goes out");
     await tx`update b2_outreach.message set simulated_sent_at = now() where id in ${tx(messages.map((m) => m.id))}`;

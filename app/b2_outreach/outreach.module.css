@@ -42,3 +42,14 @@
 .translation { max-width: 42rem; margin: 0.8rem 0; padding: 0.6rem 0.9rem; border-left: 3px solid #1d6b45; background: color-mix(in srgb, currentColor 6%, transparent); white-space: pre-wrap; }
 .translation h4 { margin: 0 0 0.4rem; font-size: 0.9rem; }
 .translation p { margin: 0.4rem 0 0; }
+.bar > form.edit { flex-basis: 100%; margin: 0; }
+.preview { width: min(40rem, 92vw); padding: 1.2rem 1.4rem; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 0.8rem; }
+.preview::backdrop { background: rgb(0 0 0 / 0.45); }
+.mail { padding: 1rem 1.2rem; border-radius: 0.5rem; background: #fff; color: #202124; border: 1px solid #dadce0; font-family: Arial, sans-serif; }
+.mail h3 { margin: 0 0 0.8rem; font-size: 1.25rem; font-weight: 500; }
+.chat { padding: 1rem 1.2rem; border-radius: 0.5rem; background: #fff; color: #1d2226; border: 1px solid #dadce0; }
+.chat > p { margin: 0 0 1rem; padding-bottom: 0.6rem; border-bottom: 1px solid #e0dfdc; }
+.chat div { display: flex; gap: 0.7rem; }
+.chat div p { margin: 0; white-space: pre-wrap; }
+.chat span { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: #1d6b45; color: #fff; font-size: 0.8rem; font-weight: 700; }
+.connections { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1rem; }

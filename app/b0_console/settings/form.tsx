@@ -6,7 +6,7 @@ import type { Settings } from "@/builds/b0_console/settings";
 import { save } from "../actions";
 import css from "./settings.module.css";
 
-export function SettingsForm({ settings: { prices, facts, call, calendar } }: { settings: Settings }) {
+export function SettingsForm({ settings: { prices, facts, call, calendar, linkedin } }: { settings: Settings }) {
   const t = useT();
   const [result, action, busy] = useActionState(save, {});
   const [rows, setRows] = useState(() => facts.map((fact, id) => ({ ...fact, id })));
@@ -67,6 +67,15 @@ export function SettingsForm({ settings: { prices, facts, call, calendar } }: { 
           {field("Days to offer from then on", "working_days", calendar.working_days, { inputMode: "numeric" })}
           {field("Times", "times", calendar.times.join(", "))}
           {field("Closed days", "closed", calendar.closed.join(", "))}
+        </div>
+      </section>
+
+      <section id="linkedin">
+        <h2>LinkedIn</h2>
+        <p>{t("LinkedIn has no connection that lets an app or a company page write to people first. A colleague sends the text from their own profile.")}</p>
+        <div className={css.fields}>
+          {field("Colleague who sends on LinkedIn", "linkedin_sender", linkedin.sender)}
+          {field("Company page on LinkedIn", "linkedin_page", linkedin.page_url, { placeholder: "https://www.linkedin.com/company/" })}
         </div>
       </section>
 
