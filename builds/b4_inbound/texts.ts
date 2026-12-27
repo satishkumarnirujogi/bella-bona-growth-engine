@@ -88,10 +88,12 @@ const de = {
     calculation: "Rechenweg und Annahmen", sources: "Quellen", missing: "Diese Vorlage gibt es nicht oder nicht mehr.",
   },
   mail: {
+    from: "Essenszuschuss-Rechner (Prototyp)",
     subject: (year: number) => `Eure Beschlussvorlage: Essenszuschuss ${year}`,
     body: (m: { name: string; link: string; subsidy: string; month: string; tax: string }) => `Hallo ${m.name},
 
-hier ist die Beschlussvorlage aus dem Essenszuschuss-Rechner:
+hier ist die Beschlussvorlage aus dem Essenszuschuss-Rechner. Der Rechner ist ein Prototyp aus einer Fallstudie. Diese Mail kommt nicht von Bella&Bona.
+
 ${m.link}
 
 Zuschuss pro Gericht: ${m.subsidy}
@@ -99,7 +101,7 @@ Kosten pro Monat: ${m.month}, davon ${m.tax} Pauschalsteuer
 
 Ihr könnt die Seite drucken, als PDF speichern oder weiterleiten. Eine kurze Antwort auf diese Mail genügt, wenn ihr Fragen habt oder eure Daten gelöscht werden sollen.
 
-Diese Mail kommt einmalig, weil jemand mit dieser Adresse die Vorlage angefordert hat. Der Rechner ist ein Prototyp aus einer Fallstudie und kein offizielles Angebot von Bella&Bona. Die Zahlen sind eine Orientierung und keine Steuerberatung.
+Diese Mail kommt einmalig, weil jemand mit dieser Adresse die Vorlage angefordert hat. Die Zahlen sind eine Orientierung und keine Steuerberatung.
 `,
   },
   privacyPage: {
@@ -187,10 +189,12 @@ const en: typeof de = {
     calculation: "Calculation and assumptions", sources: "Sources", missing: "This proposal does not exist or no longer exists.",
   },
   mail: {
+    from: "Lunch subsidy calculator (prototype)",
     subject: (year) => `Your sign-off proposal: lunch subsidy ${year}`,
     body: (m) => `Hello ${m.name},
 
-here is the proposal from the lunch subsidy calculator:
+here is the proposal from the lunch subsidy calculator. The calculator is a prototype from a case study. This email does not come from Bella&Bona.
+
 ${m.link}
 
 Subsidy per dish: ${m.subsidy}
@@ -198,7 +202,7 @@ Cost per month: ${m.month}, of which ${m.tax} flat tax
 
 You can print the page, save it as a PDF or forward it. Just reply to this email if you have questions or want your data deleted.
 
-You are getting this once, because someone requested the proposal with this address. The calculator is a prototype from a case study and not an official Bella&Bona offer. The numbers are guidance, not tax advice.
+You are getting this once, because someone requested the proposal with this address. The numbers are guidance, not tax advice.
 `,
   },
   privacyPage: {
