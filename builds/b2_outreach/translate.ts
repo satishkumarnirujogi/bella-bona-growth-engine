@@ -20,8 +20,10 @@ const SCHEMA = {
 
 const tokens = (text: string) => text.split("{{name}}").length;
 const numbers = (text: string) => [...new Set(numbersIn(text))].sort().join(" ");
+const letters = (text: string) => text.replace(/\P{L}/gu, "");
 const matches = (from: Text, to: English | undefined) =>
   to !== undefined && to.body.trim() !== "" && (from.subject === null) === (to.subject === null)
+  && letters(from.body) !== letters(to.body) // the model sometimes returns the original untranslated
   && tokens(from.body) === tokens(to.body) && numbers(`${from.subject}\n${from.body}`) === numbers(`${to.subject}\n${to.body}`);
 
 /**
