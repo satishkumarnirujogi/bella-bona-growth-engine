@@ -116,7 +116,7 @@ export function grounding(lead: Lead): Grounding[] {
     if (signal.usable) items.push({ ref: `signal:${signal.type}`, text: `${signal.title} (seen ${signal.observed_at})`, source_url: signal.source_url, quotable: true });
   }
   for (const [key, fact] of Object.entries(lead.facts)) {
-    if (fact.value === null) continue;
+    if (fact.value === null || key === "general_email") continue; // an address is for staff, not for the text
     items.push({
       ref: `fact:${key}`, text: `${key} = ${JSON.stringify(fact.value)}`, source_url: fact.source_url,
       // Company numbers are often a range or a rounded figure at the source, so they are never quoted.

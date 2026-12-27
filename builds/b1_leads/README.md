@@ -12,6 +12,7 @@ Companies that do not fit stay in `b1_leads.candidate` with the reason.
 | Run it | How |
 | --- | --- |
 | Only new job ads | `npm run leads -w builds/b1_leads -- hiring nuremberg` reads the career pages of the ranked companies, without web searches |
+| General email addresses | `npm run leads -w builds/b1_leads -- emails nuremberg` takes them from the pages already saved, for free. A normal run does this too |
 | By click | `/b1_leads`, "Find and rank companies" |
 | From a terminal | `npm run leads -w builds/b1_leads -- run nuremberg` |
 | On a schedule | `POST /b1_leads/run?campaign=nuremberg&every_days=7` every few minutes, with the console password (basic auth). Not set up yet. |

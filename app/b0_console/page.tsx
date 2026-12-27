@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getT } from "@/app/language/server";
 import { listPending } from "@/builds/b0_console/approvals";
+import { Copy } from "./copy";
 import { Draft } from "./draft";
 import { Review } from "./review";
 import css from "./console.module.css";
@@ -12,13 +13,14 @@ export default async function Page() {
   const count = groups.reduce((sum, g) => sum + g.items.length, 0);
   return (
     <main>
-      <p><Link href="/b0_console/settings">{t("Settings")}</Link></p>
+      <p><Link href="/b0_console/companies">{t("Companies")}</Link> · <Link href="/b0_console/settings">{t("Settings")}</Link></p>
       <h1>{t("Approvals")}</h1>
       <p>{count === 0 ? t("Nothing is waiting for you.") : count === 1 ? t("1 draft is waiting. Approving unlocks a draft. It does not send anything.")
         : t("{n} drafts are waiting. Approving unlocks a draft. It does not send anything.", { n: count })}</p>
       {groups.map((group) => (
         <section key={group.key} className={css.group}>
-          <h2>{t.stored(group.title)}</h2>
+          <h2>{group.lead_id ? <Link href={`/b0_console/companies/${group.lead_id}`}>{group.title}</Link> : t.stored(group.title)}</h2>
+          {group.lead_id && <p>{t("General email address")}: {group.email ? <Copy value={group.email} /> : t("Not found")}</p>}
           {group.items.length > 1 && <Review ids={group.items.map((i) => i.id)} label={t("Approve all {n}", { n: group.items.length })} approveOnly />}
           {group.items.map((item) => (
             <article key={item.id} className={css.card}>

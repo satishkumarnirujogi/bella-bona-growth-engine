@@ -2,15 +2,16 @@
 //   npm run leads -w builds/b1_leads -- run nuremberg
 //   npm run leads -w builds/b1_leads -- rescore nuremberg
 //   npm run leads -w builds/b1_leads -- hiring nuremberg     (new job ads on the career pages only)
+//   npm run leads -w builds/b1_leads -- emails nuremberg     (general addresses, from the pages already saved)
 //   npm run leads -w builds/b1_leads -- csv nuremberg > leads.csv
 import { db } from "../../shared/db";
 import { leadsCsv } from "./csv";
-import { refreshHiring, rescore, startRun, step } from "./engine";
+import { findEmails, refreshHiring, rescore, startRun, step } from "./engine";
 import { pickProviders } from "./providers";
 
 const [command, campaign] = process.argv.slice(2);
-if (!campaign || !["run", "rescore", "hiring", "csv"].includes(command)) {
-  console.error("Usage: run|rescore|hiring|csv <campaign key>");
+if (!campaign || !["run", "rescore", "hiring", "emails", "csv"].includes(command)) {
+  console.error("Usage: run|rescore|hiring|emails|csv <campaign key>");
   process.exit(1);
 }
 const sql = db("b1_leads");
@@ -18,6 +19,7 @@ try {
   if (command === "csv") process.stdout.write(await leadsCsv(sql, campaign));
   else if (command === "rescore") console.log(`${await rescore(sql, campaign)} companies scored`);
   else if (command === "hiring") console.log(`${await refreshHiring(sql, campaign, pickProviders, console.log)} job ads found`);
+  else if (command === "emails") console.log(`${await findEmails(sql, campaign, console.log)} addresses found`);
   else {
     const run = await startRun(sql, campaign);
     for (let done = false, failures = 0; !done; ) {
