@@ -5,9 +5,9 @@ import type { ProviderSetting } from "./providers";
 export const sql = () => db("b2_outreach");
 
 export type Fact = { value: unknown; confidence: number; is_estimate: boolean; source_url: string | null; note: string | null };
-export type Signal = { type: string; title: string; source_url: string; observed_at: string };
+export type Signal = { type: string; title: string; source_url: string; observed_at: string; usable: boolean };
 export type Lead = {
-  lead_id: string; campaign_id: string; campaign_key: string; language: string; company_name: string;
+  lead_id: string; company_id: string; campaign_id: string; campaign_key: string; language: string; company_name: string;
   website: string | null; city: string | null; industry: string | null; rank: number; score: number | null;
   stage: string; next_step: string | null; next_step_at: Date | null; summary: string | null;
   facts: Record<string, Fact>; signals: Signal[];
@@ -32,13 +32,12 @@ const DEFAULT_PRODUCT = [
   "Employees order individually on the platform from a rotating weekly menu",
   "Companies can subsidise the meals and choose how much",
   "Fresh meals are delivered to the office in reusable packaging",
-  "About to open in this city: no customers and no local references there yet",
 ];
 
 export async function loadSettings(campaignId: string) {
-  const [row] = await sql()<{ outreach: Partial<Outreach>; brand: Record<string, unknown>; providers: ProviderSetting; language: string; config: Record<string, unknown> }[]>`
+  const [row] = await sql()<{ outreach: Partial<Outreach>; brand: Record<string, unknown>; providers: ProviderSetting; city: string; language: string; config: Record<string, unknown> }[]>`
     select core.get_setting(id, 'outreach') as outreach, core.get_setting(id, 'brand') as brand,
-           coalesce(core.get_setting(id, 'providers'), '{}') as providers, language, config
+           coalesce(core.get_setting(id, 'providers'), '{}') as providers, city, language, config
       from core.campaign where id = ${campaignId}`;
   const outreach: Outreach = {
     top_n: row.outreach?.top_n ?? 10,
@@ -49,7 +48,11 @@ export async function loadSettings(campaignId: string) {
   if (outreach.steps.length < outreach.min_steps) throw new Error("The outreach setting has fewer steps than min_steps");
   return {
     outreach,
-    brand: { product: DEFAULT_PRODUCT, ...row.brand } as Record<string, unknown>,
+    brand: {
+      product: DEFAULT_PRODUCT,
+      launch: `About to open in ${row.city} and the surrounding area. No customers and no local references there yet`,
+      ...row.brand,
+    } as Record<string, unknown>,
     providers: row.providers,
     timeZone: (row.config.time_zone as string | undefined) ?? "Europe/Berlin",
   };
@@ -58,6 +61,12 @@ export async function loadSettings(campaignId: string) {
 export async function loadLead(leadId: string): Promise<{ lead: Lead; contact: Contact | null }> {
   const [lead] = await sql()<Lead[]>`select *, rank::int as rank, score::float as score from core.v_lead where lead_id = ${leadId}`;
   if (!lead) throw new Error("Lead not found");
+  // Old or undated news stays out of the texts. The lead engine uses the same age limit for its score.
+  lead.signals = await sql()<Signal[]>`
+    select s.type, s.title, s.source_url, s.observed_at::text as observed_at,
+           coalesce(s.data->>'undated', 'false') <> 'true' and s.observed_at >= current_date
+             - coalesce((core.get_setting(${lead.campaign_id}, 'icp')->>'signal_max_age_days')::int, 540) as usable
+      from core.signal s where s.company_id = ${lead.company_id} order by s.observed_at desc`;
   const [contact] = await sql()<Contact[]>`
     select v.id, v.full_name, v.role_title, v.persona, v.consented_channels
       from core.v_contact v join core.lead l on l.company_id = v.company_id
@@ -79,19 +88,23 @@ export async function pickPersona(wanted: string | null | undefined, contact: Co
 
 export type Grounding = { ref: string; text: string; source_url: string | null; quotable: boolean };
 
+/** The order of the ranking. Ties are broken by name, so that "top 10" is always exactly ten. */
+export const position = () => sql()`row_number() over (partition by v.campaign_id order by v.score desc nulls last, v.company_name, v.lead_id)::int`;
+
 /** Everything we know about the company. Estimates may steer the angle but must not be stated. */
 export function grounding(lead: Lead): Grounding[] {
   const items: Grounding[] = [];
   if (lead.industry) items.push({ ref: "industry", text: `Industry: ${lead.industry}`, source_url: null, quotable: true });
   if (lead.city) items.push({ ref: "city", text: `Location: ${lead.city}`, source_url: null, quotable: true });
   for (const signal of lead.signals) {
-    items.push({ ref: `signal:${signal.type}`, text: `${signal.title} (seen ${signal.observed_at})`, source_url: signal.source_url, quotable: true });
+    if (signal.usable) items.push({ ref: `signal:${signal.type}`, text: `${signal.title} (seen ${signal.observed_at})`, source_url: signal.source_url, quotable: true });
   }
   for (const [key, fact] of Object.entries(lead.facts)) {
     if (fact.value === null) continue;
     items.push({
       ref: `fact:${key}`, text: `${key} = ${JSON.stringify(fact.value)}`, source_url: fact.source_url,
-      quotable: !fact.is_estimate && fact.confidence >= 0.7 && fact.source_url !== null,
+      // Company numbers are often a range or a rounded figure at the source, so they are never quoted.
+      quotable: typeof fact.value !== "number" && !fact.is_estimate && fact.confidence >= 0.7 && fact.source_url !== null,
     });
   }
   return items;
@@ -101,6 +114,6 @@ export function describe(items: Grounding[]): string {
   const line = (item: Grounding) => `- [${item.ref}] ${item.text}`;
   return [
     "Known and public (you may mention these):", ...items.filter((i) => i.quotable).map(line),
-    "Our own estimates (use them to choose the angle, never state them):", ...items.filter((i) => !i.quotable).map(line),
+    "Estimates and unsure facts (use them to choose the angle, never state them):", ...items.filter((i) => !i.quotable).map(line),
   ].join("\n");
 }

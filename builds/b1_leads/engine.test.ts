@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import postgres from "postgres";
 import { leadsCsv } from "./csv";
 import { rescore, startRun, step } from "./engine";
-import { companyKey, htmlToPage, names, numbersIn, quoted } from "./evidence";
+import { companyKey, findAddress, htmlToPage, names, numbersIn, quoted } from "./evidence";
 import { disallowed, ProviderError, type Providers } from "./providers";
 import { score } from "./scoring";
 
@@ -20,6 +20,8 @@ test("evidence helpers", () => {
   assert.ok(quoted("320 Mitarbeiter", "Wir sind  320\nMitarbeiter."));
   assert.ok(!quoted("20 Mitarbeiter", "Wir sind 320 Mitarbeiter."));
   assert.ok(!names("Alpha GmbH", "Alphabet Inc"));
+  assert.deepEqual({ ...findAddress("Muster SE\nAm Weg 12a\nD-90000 Teststadt", ["Teststadt"]), quote: "" }, { street: "Am Weg 12a", postal_code: "90000", city: "Teststadt", quote: "" });
+  assert.equal(findAddress("Weg 1, 90000 Teststadtberg", ["Teststadt"]), null);
   const page = htmlToPage('<p>Hallo&nbsp;Welt</p><script>x()</script><a href="/impressum">Impressum</a>', "https://a.example/");
   assert.match(page.text, /Hallo Welt/);
   assert.doesNotMatch(page.text, /x\(\)/);
@@ -42,6 +44,7 @@ test("a canteen, a stale signal and an estimate each cost points", () => {
   assert.equal(score({ ...good, hasCanteen: true }, weights, icp).total, 60);
   assert.equal(score({ ...good, signals: [{ ...signal, ageDays: 200 }, { ...signal, ageDays: 9999 }] }, weights, icp).total, 75);
   assert.equal(score({ ...good, headcount: { value: 300, isEstimate: true } }, weights, icp).total, 75);
+  assert.equal(score({ ...good, contact: { role: "Ansprechpartner", persona: "hr" } }, weights, icp).total, 75);
 });
 
 // Two fictional companies; the "model" makes some claims the pages do not support.
@@ -59,12 +62,13 @@ function fakes(city: string): Providers {
       : ["alpha", "beta"].filter((n) => !/^(alpha|beta) test/i.test(q) || q.toLowerCase().startsWith(n)).map((n) => ({ url: `https://${n}.example/`, title: `${n} Test GmbH`, snippet: "" })) }) },
     text: { complete: async (messages, schema) => {
       const keys = Object.keys((schema as any).properties), content = messages[1].content, alpha = messages[0].content.includes('"Alpha');
-      const answer = keys[0] === "companies" ? { companies: [{ name: "Alpha Test GmbH", source: 0 }, { name: "Beta Test GmbH", source: 1 }, { name: "Erfunden AG", source: 0 }] }
+      const answer = messages[0].content.startsWith("Sort") ? { companies: [] } : keys[0] === "companies" ? { companies: [{ name: "Alpha Test GmbH", source: 0 }, { name: "Beta Test GmbH", source: 1 }, { name: "Erfunden AG", source: 0 }] }
+        : keys[0] === "verdicts" ? { verdicts: [{ number: 0, reason: "", proven: true }] }
         : keys[0] === "source" ? { source: 0 }
-        : keys[0] === "signals" ? { signals: [
+        : keys[0] === "signals" ? { site_headcount: null, signals: [
             { type: "office_move", title: "Moves to a new office", date: "2026-01-01", source: (content.match(/<source /g) ?? []).length - 1, quote: "bezieht im Januar 2026 ein neues Büro" },
             { type: "funding", title: "Invented", date: null, source: 0, quote: "erhält 5 Millionen Euro" }] }
-        : { kind: "company", industry: "tech", lunch_solution: alpha ? { description: "Meal subsidy", source: 0, quote: "Essenszuschuss für alle" } : null, benefits: null,
+        : { several_sites: false, kind: "company", industry: "tech", lunch_solution: alpha ? { description: "Meal subsidy", source: 0, quote: "Essenszuschuss für alle" } : null, benefits: null,
             address: { street: "Weg", postal_code: alpha ? "90000" : "90001", city, source: alpha ? 1 : 0, quote: `${alpha ? "90000" : "90001"} ${city}` },
             headcounts: alpha ? [{ number: 320, scope: "site", source: 0, quote: "320 Mitarbeiter in Teststadt" }, { number: 9000, scope: "site", source: 0, quote: "320 Mitarbeiter" }] : [{ number: 12, scope: "total", source: 0, quote: "12 Mitarbeiter" }],
             canteen: { has_canteen: true, source: 0, quote: "eigene Kantine" },
@@ -112,4 +116,10 @@ test("a new city runs from its campaign row alone, and unsupported claims are dr
   const [again] = await sql`select score::float from core.v_lead where campaign_key = ${key}`;
   assert.equal(again.score, Number(lead.score) - 15);
   assert.match(await leadsCsv(sql, key), /Alpha Test GmbH/);
+
+  // Same town name, wrong postcode: a lead saved earlier leaves the list.
+  await consoleSql`update core.campaign set config = config || '{"postcode_prefixes":["12"]}' where key = ${key}`;
+  await go();
+  assert.equal((await sql`select score from core.v_lead where campaign_key = ${key}`)[0].score, null);
+  assert.equal(await leadsCsv(sql, key), "");
 });

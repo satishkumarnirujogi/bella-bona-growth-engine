@@ -81,6 +81,8 @@ ${JSON.stringify(brand)}
 
 ${describe(grounding(lead))}
 
+Never say that we open in the company's own town if "launch" names a different one.
+
 How to run the call
 1. Opening: greet, say you are the AI assistant of Bella&Bona, that the call is recorded, and ask if that is fine and if they have two minutes. Only then go on.
 2. Say in one sentence why you call (a public signal if there is one), then ask how lunch works at their office today.

@@ -18,10 +18,17 @@ try {
   else if (command === "rescore") console.log(`${await rescore(sql, campaign)} companies scored`);
   else {
     const run = await startRun(sql, campaign);
-    for (let done = false; !done; ) {
-      const progress = await step(sql, run, pickProviders);
-      console.log(`[${progress.phase}] ${progress.message}`);
-      done = progress.done;
+    for (let done = false, failures = 0; !done; ) {
+      try {
+        const progress = await step(sql, run, pickProviders);
+        console.log(`[${progress.phase}] ${progress.message}`);
+        done = progress.done;
+        failures = 0;
+      } catch (error) {
+        if (++failures === 4) throw error;
+        console.log(`[problem] ${String(error).slice(0, 300)}, trying again`);
+        await new Promise((r) => setTimeout(r, failures * 15_000));
+      }
     }
   }
 } finally {
