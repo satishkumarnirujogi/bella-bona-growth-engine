@@ -13,6 +13,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --conditions=react-server --test tests/*.test.mjs",
     "db:local": "bash tests/local_db.sh"
   },
   "dependencies": {

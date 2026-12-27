@@ -31,5 +31,6 @@ jobs:
           DATABASE_URL: postgresql://bb_owner:local@localhost:5432/bb_scratch
           BRANCH: ${{ github.head_ref || github.ref_name }}
           BASE: origin/main
+      - run: npm test
       - run: npm run typecheck
       - run: npm run build
