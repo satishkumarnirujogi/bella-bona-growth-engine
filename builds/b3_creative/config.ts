@@ -23,6 +23,13 @@ export type Kit = {
   mix: Record<Format, number>;
   clip_seconds: number; // 0 = no generated film clips, only moving pictures
   explore_share: number;
+  batch: { max: number; limit: number; types: number }; // ads the page starts with as maximum, ads nobody can go above, types of ads per batch
+  cost_usd: Record<Format, number>; // what one ad cost on average, for the estimate before a batch
+};
+/** Used until the kit has its own values. Costs were measured on the first batch (2026-12-27). */
+const KIT_DEFAULTS: Pick<Kit, "batch" | "cost_usd"> = {
+  batch: { max: 30, limit: 40, types: 10 },
+  cost_usd: { static: 0.02, carousel: 0.05, video: 0.17, audio: 0.035 },
 };
 export type Campaign = { id: string; key: string; city: string; language: string };
 export type Angle = {
@@ -57,7 +64,8 @@ export async function loadContext(campaignId: string): Promise<Context> {
     db<Persona[]>`select key, label, coalesce(config->'cares_about', '[]') as cares_about from core.vocab where kind = 'persona' and active order by key`,
   ]);
   if (!row) throw new Error("This campaign does not exist");
-  const { kit, brand, providers, ...campaign } = row;
+  const { kit: saved, brand, providers, ...campaign } = row;
+  const kit: Kit = { ...KIT_DEFAULTS, ...saved };
   const language = campaign.language.split("-")[0];
   const pick = <T,>(byLanguage: Record<string, T>, what: string): T => {
     const found = byLanguage[language];

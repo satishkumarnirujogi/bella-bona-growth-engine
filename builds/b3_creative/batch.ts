@@ -25,13 +25,16 @@ export async function loadResults(campaignId: string): Promise<{ simulated: bool
   return { simulated: !real, ads: judge(rows), byAngle: groupBy(rows, "angle"), byPersona: groupBy(rows, "persona") };
 }
 
+/** One type of ad in a batch. What is left out is mixed. */
 export type Wish = { count: number; persona?: string; format?: Format; angle?: string; platform?: Platform; hook?: string };
 
 /** Writes the briefs of a new batch. Making the ads is a separate step per brief, because it takes minutes. */
-export async function planBatch(campaignId: string, wish: Wish): Promise<{ batch: string; briefs: string[] }> {
-  if (!Number.isInteger(wish.count) || wish.count < 1 || wish.count > 60) throw new Error("A batch has 1 to 60 ads");
+export async function planBatch(campaignId: string, types: Wish[]): Promise<{ batch: string; briefs: string[] }> {
   const db = sql();
   const ctx = await loadContext(campaignId);
+  const { limit, types: maxTypes } = ctx.kit.batch;
+  if (types.length < 1 || types.length > maxTypes) throw new Error(`A batch has 1 to ${maxTypes} types of ads`);
+  if (types.some((t) => !Number.isInteger(t.count) || t.count < 1) || types.reduce((sum, t) => sum + t.count, 0) > limit) throw new Error(`A batch has 1 to ${limit} ads`);
   const [past, results] = await Promise.all([
     db<Past[]>`select '' as key, angle, persona, format, platform, hook from b3_creative.brief where campaign_id = ${campaignId} order by created_at desc limit 200`,
     loadResults(campaignId),
@@ -41,20 +44,24 @@ export async function planBatch(campaignId: string, wish: Wish): Promise<{ batch
     if (!found.length) throw new Error(`This ${what} does not exist`);
     return found;
   };
-  const slots: Slot[] = pickSlots({
-    count: wish.count, kit: ctx.kit, past,
-    angles: wanted(ctx.angles, wish.angle, "angle"), personas: wanted(ctx.personas, wish.persona, "persona"),
-    formats: wish.format && [wish.format],
-    // A specific wish is not a test of winners.
-    winners: wish.angle || wish.persona || wish.format ? [] : (results?.ads.filter((a) => a.verdict === "winner") ?? []),
-  });
-  if (wish.platform) for (const slot of slots) slot.platform = wish.platform;
+  const slots: Slot[] = [];
+  for (const wish of types) {
+    const picked = pickSlots({
+      count: wish.count, kit: ctx.kit, past, already: slots,
+      angles: wanted(ctx.angles, wish.angle, "angle"), personas: wanted(ctx.personas, wish.persona, "persona"),
+      formats: wish.format && [wish.format],
+      // A specific wish is not a test of winners. Another platform would be a second change, so winners stay on theirs.
+      winners: wish.angle || wish.persona || wish.format ? [] : (results?.ads.filter((a) => a.verdict === "winner" && (!wish.platform || a.platform === wish.platform)) ?? []),
+    });
+    if (wish.platform) for (const slot of picked) slot.platform = wish.platform;
+    slots.push(...picked);
+  }
 
   const [run] = await db<{ id: string }[]>`insert into core.run (campaign_id, kind) values (${campaignId}, 'plan') returning id`;
   let cost = 0;
   try {
     let hooks: string[];
-    if (wish.hook && wish.count === 1) hooks = [wish.hook];
+    if (types[0].hook && slots.length === 1) hooks = [types[0].hook];
     else {
       const used = past.map((p) => p.hook);
       const answer = await writeHooks(ctx, slots, used.slice(0, 60));

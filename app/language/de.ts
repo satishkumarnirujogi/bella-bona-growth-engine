@@ -176,6 +176,7 @@ export const ui = {
   "Decision": "Entscheidung",
   "Angle": "Idee",
   "Angles": "Ideen",
+  "The {n} ideas the engine picks from. Click one to read it.": "Die {n} Ideen, aus denen die KI auswählt. Zum Lesen anklicken.",
   "Reader": "Zielgruppe",
   "Writing hooks…": "Hooks werden geschrieben …",
   "{done} of {total} made, {passed} passed the check…": "{done} von {total} erstellt, {passed} haben die Prüfung bestanden …",
@@ -185,6 +186,14 @@ export const ui = {
   "Spreads the ads over all angles, readers and formats.": "Verteilt die Anzeigen auf alle Ideen, Zielgruppen und Formate.",
   "How many": "Anzahl",
   "All, mixed": "Alle, gemischt",
+  "Both": "Beide",
+  "Maximum ads": "Höchstzahl Anzeigen",
+  "Type {n}": "Typ {n}",
+  "Add another type": "Weiteren Typ hinzufügen",
+  "Remove": "Entfernen",
+  "Remove type {n}": "Typ {n} entfernen",
+  "{n} of {max} ads, about {cost}": "{n} von {max} Anzeigen, ungefähr {cost}",
+  "{n} ads are more than your maximum of {max}. Lower a number or raise the maximum.": "{n} Anzeigen sind mehr als deine Höchstzahl von {max}. Bitte eine Anzahl senken oder die Höchstzahl erhöhen.",
   "Make batch": "Serie erstellen",
   "Finish 1 open brief": "1 offenes Briefing fertigstellen",
   "Finish {n} open briefs": "{n} offene Briefings fertigstellen",
@@ -362,7 +371,6 @@ export const stored: Record<string, string> = {
   "This campaign does not exist": "Diese Kampagne gibt es nicht",
   "This brief does not exist": "Dieses Briefing gibt es nicht",
   "This design does not exist": "Dieses Design gibt es nicht",
-  "A batch has 1 to 60 ads": "Eine Serie hat 1 bis 60 Anzeigen",
   "An angle needs a name, an idea and a look": "Eine Idee braucht einen Namen, eine Beschreibung und einen Look",
   "There is already an angle with this name": "Es gibt schon eine Idee mit diesem Namen",
 
@@ -387,7 +395,7 @@ export const stored: Record<string, string> = {
   "Voice says the script": "Stimme spricht den Text",
 
   // Designs and angles of the ads
-  "chat": "Chat", "photo": "Foto", "notice": "Traueranzeige", "receipt": "Kassenbon", "calendar": "Kalender", "compare": "Vergleich", "note": "Notiz", "type": "Nur Schrift",
+  "Photo": "Foto", "Large words": "Große Worte", "Group chat": "Gruppenchat", "Receipt": "Kassenbon", "Calendar invitation": "Kalendereinladung", "Formal notice": "Förmliche Anzeige", "Two columns": "Zwei Spalten", "Handwritten note": "Handgeschriebene Notiz",
   "The daily lunch chat": "Der tägliche Mittags-Chat",
   "Every day the same office chat: \"Lunch?\" and then an endless negotiation in which nobody decides. The chat is the comedy. The way out: everyone orders for themselves.": "Jeden Tag derselbe Büro-Chat: „Mittag?“ und dann eine endlose Verhandlung, in der niemand entscheidet. Der Chat ist der Witz. Der Ausweg: Alle bestellen für sich.",
   "True crime in the office fridge": "True Crime im Bürokühlschrank",
@@ -422,6 +430,8 @@ export const stored: Record<string, string> = {
 
 /** The same for texts with changing parts. The first match counts, so the most general ones come last. */
 export const templates: Record<string, string> = {
+  "A batch has 1 to {n} types of ads": "Eine Serie hat 1 bis {n} Typen von Anzeigen",
+  "A batch has 1 to {n} ads": "Eine Serie hat 1 bis {n} Anzeigen",
   "Group of {n} people, number at this site not found": "Gruppe mit {n} Mitarbeitenden, Zahl an diesem Standort nicht gefunden",
   "About {n} people on site: ideal size (estimate, {off}% off)": "Etwa {n} Personen vor Ort: ideale Größe (Schätzung, {off} % Abzug)",
   "About {n} people on site: at the small end (estimate, {off}% off)": "Etwa {n} Personen vor Ort: eher klein (Schätzung, {off} % Abzug)",

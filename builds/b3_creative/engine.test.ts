@@ -40,6 +40,17 @@ test("winners get variations that change one thing, the rest explores", () => {
   assert.ok(varied.some((s) => s.format !== "static") && varied.some((s) => s.persona.key !== "hr"));
 });
 
+test("types in one batch keep their own number, reader and format, and do not repeat each other", () => {
+  const hr = personas.filter((p) => p.key === "hr");
+  const first = pickSlots({ count: 10, angles, personas: hr, kit, past: [], winners: [], formats: ["static"] });
+  const second = pickSlots({ count: 5, angles, personas: hr, kit, past: [], winners: [], formats: ["static"], already: first });
+  const third = pickSlots({ count: 6, angles, personas, kit, past: [], winners: [past({ key: "w1" })], already: [...first, ...second] });
+  assert.deepEqual([first.length, second.length, third.length], [10, 5, 6]);
+  assert.ok([...first, ...second].every((s) => s.persona.key === "hr" && s.format === "static"));
+  assert.ok(second.filter((s) => first.some((f) => f.angle.key === s.angle.key)).length <= 1); // 14 angles allow images
+  assert.equal(third.filter((s) => s.winner).length, 4);
+});
+
 test("shares add up to the count", () => {
   for (const count of [1, 2, 7, 13, 30, 60]) assert.equal(shareOut(count, mix, Object.keys(mix) as Format[]).length, count);
 });

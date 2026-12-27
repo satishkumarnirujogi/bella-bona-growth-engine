@@ -16,23 +16,25 @@ export function shareOut(count: number, mix: Kit["mix"], allowed: Format[]): For
 
 /**
  * Decides what the next batch tests. Winners get variations that change one thing at a time, so the result can be explained.
- * The rest explores what has been tried least.
+ * The rest explores what has been tried least. `already` holds the slots of the same batch that other types of ads have taken.
  */
 export function pickSlots(input: {
-  count: number; angles: Angle[]; personas: Persona[]; kit: Pick<Kit, "mix" | "explore_share">; past: Past[]; winners: Past[]; formats?: Format[];
+  count: number; angles: Angle[]; personas: Persona[]; kit: Pick<Kit, "mix" | "explore_share">; past: Past[]; winners: Past[]; formats?: Format[]; already?: Slot[];
 }): Slot[] {
   const { count, angles, personas, kit, past } = input;
   const formats = input.formats ?? (Object.keys(kit.mix) as Format[]);
   if (!angles.length || !personas.length) throw new Error("There must be at least one active angle and one persona");
   const angleOf = (key: string) => angles.find((a) => a.key === key);
   const allows = (a: Angle, f: Format) => a.formats.length === 0 || a.formats.includes(f);
-  const slots: Slot[] = [];
+  const already = input.already ?? [];
+  const slots: Slot[] = [...already];
   const winners = input.winners.filter((w) => angleOf(w.angle) && personas.some((p) => p.key === w.persona));
 
   const uses = { angle: new Map<string, number>(), persona: new Map<string, number>() };
   const bump = (map: Map<string, number>, key: string, by = 1) => map.set(key, (map.get(key) ?? 0) + by);
   // Earlier batches count for less, so that a new batch still spreads evenly within itself.
   for (const p of past) { bump(uses.angle, p.angle, 0.5); bump(uses.persona, p.persona, 0.1); }
+  for (const s of already) { bump(uses.angle, s.angle.key); bump(uses.persona, s.persona.key, 0.1); }
   const add = (slot: Slot) => { slots.push(slot); bump(uses.angle, slot.angle.key); bump(uses.persona, slot.persona.key); };
 
   const fits = (angle: Angle, persona: Persona) => angle.personas.includes(persona.key) || angle.personas.length === 0;
@@ -63,5 +65,5 @@ export function pickSlots(input: {
     const angle = candidates.reduce((best, a) => (cost(a) < cost(best) ? a : best));
     add({ angle, persona: pickPersona(angle), format, platform: i % 2 ? "linkedin" : "meta" });
   }
-  return slots;
+  return slots.slice(already.length);
 }

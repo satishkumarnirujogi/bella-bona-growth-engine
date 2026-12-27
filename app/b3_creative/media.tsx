@@ -3,6 +3,12 @@ import type { Ad } from "@/builds/b3_creative/gallery";
 
 const url = (path: string) => `/b3_creative/file/${path}`;
 
+/** A still picture of the ad, also for films and audio. */
+export function pictureOf(ad: Ad): string | undefined {
+  const path = ad.asset_paths.find((p) => p.endsWith(".jpg"));
+  return path && url(path);
+}
+
 /** The ad itself. Short-lived links open through our own route, so <img> and not next/image. */
 export async function Media({ ad, all = false }: { ad: Ad; all?: boolean }) {
   const t = await getT();

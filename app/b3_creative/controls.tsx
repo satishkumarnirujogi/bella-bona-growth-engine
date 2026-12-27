@@ -7,6 +7,7 @@ import { filesToLoad, importResults, loadAdsFrom, newAngle, plan, simulate, unfi
 import css from "./creative.module.css";
 
 type Option = { key: string; label: string };
+type Angle = Option & { idea: string; picture?: string };
 type Progress = { done: number; total: number; passed: number };
 
 /** Makes ads from briefs, three at a time. One request per ad keeps each within the hosting time limit. */
@@ -47,52 +48,80 @@ function Errors({ errors }: { errors: string[] }) {
   const t = useT();
   return errors.map((e, i) => <p key={i} role="alert" className={css.error}>{t.stored(e)}</p>);
 }
-const Select = ({ label, name, options, any }: { label: string; name: string; options: Option[]; any?: string }) => (
-  <label>{label}<select name={name}>{any && <option value="">{any}</option>}{options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
+const Select = ({ label, name, options, any, value, onChange }: { label: string; name?: string; options: Option[]; any?: string; value?: string; onChange?: (value: string) => void }) => (
+  <label>{label}<select name={name} value={value} onChange={onChange && ((e) => onChange(e.target.value))}>{any && <option value="">{any}</option>}{options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>
 );
 
-export function Maker({ campaignId, personas, angles, formats, open, hasWinners }: {
-  campaignId: string; personas: Option[]; angles: Option[]; formats: Option[]; open: number; hasWinners: boolean;
+const PLATFORMS: Option[] = [{ key: "meta", label: "Meta" }, { key: "linkedin", label: "LinkedIn" }];
+type AdType = { id: number; count: string; persona: string; format: Format | ""; platform: Platform | "" };
+
+export function Maker({ campaignId, personas, angles, formats, open, hasWinners, limits, mix, costs }: {
+  campaignId: string; personas: Option[]; angles: Angle[]; formats: Option[]; open: number; hasWinners: boolean;
+  limits: { max: number; limit: number; types: number }; mix: Record<Format, number>; costs: Record<Format, number>;
 }) {
   const t = useT();
   const personaOptions = personas.map((p) => ({ key: p.key, label: t.stored(p.label) }));
   const angleOptions = angles.map((a) => ({ key: a.key, label: t.stored(a.label) }));
   const { make, busy, status, errors } = useMaker();
+  const [angleKey, setAngleKey] = useState(angles[0]?.key);
+  const angle = angles.find((a) => a.key === angleKey);
+  const [max, setMax] = useState(String(limits.max));
+  const [types, setTypes] = useState<AdType[]>([{ id: 0, count: String(limits.max), persona: "", format: "", platform: "" }]);
+  const change = (id: number, part: Partial<AdType>) => setTypes((all) => all.map((a) => (a.id === id ? { ...a, ...part } : a)));
+  const total = types.reduce((sum, a) => sum + Number(a.count), 0);
+  const tooMany = total > Number(max);
+  const all = Object.keys(mix) as Format[];
+  const mixedCost = all.reduce((sum, f) => sum + mix[f] * costs[f], 0) / all.reduce((sum, f) => sum + mix[f], 0);
+  const cost = types.reduce((sum, a) => sum + Number(a.count) * (a.format ? costs[a.format] : mixedCost), 0);
   const batch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    make(() => plan(campaignId, { count: Number(data.get("count")), persona: String(data.get("persona")) || undefined, format: (String(data.get("format")) || undefined) as Format | undefined }));
+    make(() => plan(campaignId, types.map((a) => ({ count: Number(a.count), persona: a.persona || undefined, format: a.format || undefined, platform: a.platform || undefined }))));
   };
   const single = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    make(() => plan(campaignId, {
+    make(() => plan(campaignId, [{
       count: 1, persona: String(data.get("persona")), angle: String(data.get("angle")), format: String(data.get("format")) as Format,
       platform: String(data.get("platform")) as Platform, hook: String(data.get("hook")).trim() || undefined,
-    }));
+    }]));
   };
   return (
     <div className={css.makers}>
       <form onSubmit={batch} className={css.panel}>
-        <h2>{t("Make a batch")}</h2>
-        <p>{hasWinners ? t("Varies the winners below and tries new ideas with the rest.") : t("Spreads the ads over all angles, readers and formats.")}</p>
-        <div className={css.fields}>
-          <label>{t("How many")}<input name="count" type="number" min={1} max={60} defaultValue={30} required /></label>
-          <Select label={t("Reader")} name="persona" options={personaOptions} any={t("All")} />
-          <Select label={t("Format")} name="format" options={formats} any={t("All, mixed")} />
+        <div className={css.top}>
+          <h2>{t("Make a batch")}</h2>
+          <label>{t("Maximum ads")}<input type="number" min={1} max={limits.limit} required value={max} onChange={(e) => setMax(e.target.value)} /></label>
         </div>
-        <button className={css.primary} disabled={busy}>{t("Make batch")}</button>
+        <p>{hasWinners ? t("Varies the winners below and tries new ideas with the rest.") : t("Spreads the ads over all angles, readers and formats.")}</p>
+        {types.map((a, i) => (
+          <fieldset key={a.id} className={css.type}>
+            <legend>{t("Type {n}", { n: i + 1 })}</legend>
+            <div className={css.fields}>
+              <label>{t("How many")}<input type="number" min={1} max={limits.limit} required value={a.count} onChange={(e) => change(a.id, { count: e.target.value })} /></label>
+              <Select label={t("Reader")} value={a.persona} onChange={(v) => change(a.id, { persona: v })} options={personaOptions} any={t("All")} />
+              <Select label={t("Format")} value={a.format} onChange={(v) => change(a.id, { format: v as AdType["format"] })} options={formats} any={t("All, mixed")} />
+              <Select label={t("Platform")} value={a.platform} onChange={(v) => change(a.id, { platform: v as AdType["platform"] })} options={PLATFORMS} any={t("Both")} />
+            </div>
+            {types.length > 1 && <button type="button" aria-label={t("Remove type {n}", { n: i + 1 })} onClick={() => setTypes(types.filter((x) => x.id !== a.id))}>{t("Remove")}</button>}
+          </fieldset>
+        ))}
+        {types.length < limits.types && <button type="button" onClick={() => setTypes([...types, { id: Math.max(...types.map((a) => a.id)) + 1, count: "", persona: "", format: "", platform: "" }])}>{t("Add another type")}</button>}
+        <p role="status" className={tooMany ? css.error : css.total}>
+          {tooMany ? t("{n} ads are more than your maximum of {max}. Lower a number or raise the maximum.", { n: total, max }) : t("{n} of {max} ads, about {cost}", { n: total, max, cost: t.usd(cost, 2) })}
+        </p>
+        <button className={css.primary} disabled={busy || tooMany}>{t("Make batch")}</button>
         {open > 0 && !busy && <button type="button" onClick={() => make(() => unfinished(campaignId))}>{open === 1 ? t("Finish 1 open brief") : t("Finish {n} open briefs", { n: open })}</button>}
       </form>
       <form onSubmit={single} className={css.panel}>
         <h2>{t("Make one from a brief")}</h2>
         <div className={css.fields}>
           <Select label={t("Reader")} name="persona" options={personaOptions} />
-          <Select label={t("Angle")} name="angle" options={angleOptions} />
+          <Select label={t("Angle")} name="angle" options={angleOptions} value={angleKey} onChange={setAngleKey} />
           <Select label={t("Format")} name="format" options={formats} />
-          <Select label={t("Platform")} name="platform" options={[{ key: "meta", label: "Meta" }, { key: "linkedin", label: "LinkedIn" }]} />
+          <Select label={t("Platform")} name="platform" options={PLATFORMS} />
           <label className={css.wide}>{t("Hook")}<input name="hook" maxLength={80} placeholder={t("Leave empty and the writer finds one")} /></label>
         </div>
+        {angle && <div className={css.chosen}>{angle.picture && <img src={angle.picture} alt="" />}<p>{t.stored(angle.idea)}</p></div>}
         <button className={css.primary} disabled={busy}>{t("Make ad")}</button>
       </form>
       {status && <p role="status" className={css.status}>{status} {t("Keep this tab open.")}</p>}
@@ -144,7 +173,7 @@ export function Results({ campaignId }: { campaignId: string }) {
   );
 }
 
-export function AddAngle({ layouts }: { layouts: string[] }) {
+export function AddAngle({ designs }: { designs: { key: string; name: string; picture?: string }[] }) {
   const t = useT();
   const { busy, run, note } = useAction();
   return (
@@ -158,7 +187,12 @@ export function AddAngle({ layouts }: { layouts: string[] }) {
       <h3>{t("Add an angle")}</h3>
       <div className={css.fields}>
         <label>{t("Name")}<input name="label" required maxLength={60} /></label>
-        <Select label={t("Design")} name="layout" options={layouts.map((l) => ({ key: l, label: t.stored(l) }))} />
+        <fieldset className={css.designs}>
+          <legend>{t("Design")}</legend>
+          {designs.map((d, i) => (
+            <label key={d.key}><input type="radio" name="layout" value={d.key} defaultChecked={i === 0} />{d.picture && <img src={d.picture} alt="" loading="lazy" />}<span>{t.stored(d.name)}</span></label>
+          ))}
+        </fieldset>
         <label className={css.wide}>{t("Idea")}<textarea name="idea" required rows={2} placeholder={t("The story or joke, in two sentences")} /></label>
         <label className={css.wide}>{t("Look of photos")}<textarea name="look" required rows={2} placeholder={t("Subject, light, mood")} /></label>
       </div>

@@ -20,7 +20,7 @@ async function attempt<T>(work: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-export const plan = async (campaignId: string, wish: Wish) => attempt(async () => (await planBatch(campaignId, wish)).briefs);
+export const plan = async (campaignId: string, types: Wish[]) => attempt(async () => (await planBatch(campaignId, types)).briefs);
 export const unfinished = async (campaignId: string) => attempt(() => openBriefs(campaignId));
 export const simulate = async (campaignId: string) => attempt(() => simulateWeek(campaignId));
 export const importResults = async (campaignId: string, csv: string) => attempt(() => saveResults(campaignId, csv));

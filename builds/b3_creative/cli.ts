@@ -16,7 +16,7 @@ const campaign = (await listCampaigns()).find((c) => c.key === campaignKey);
 try {
   if (!campaign) throw new Error("Usage: make|resume|export|import <campaign key> [count or folder]");
   if (command === "make" || command === "resume") {
-    const briefs = command === "make" ? (await planBatch(campaign.id, { count: Number(argument) })).briefs : await openBriefs(campaign.id);
+    const briefs = command === "make" ? (await planBatch(campaign.id, [{ count: Number(argument) }])).briefs : await openBriefs(campaign.id);
     console.log(`${briefs.length} briefs`);
     const work = async () => {
       for (let id = briefs.shift(); id; id = briefs.shift()) {
