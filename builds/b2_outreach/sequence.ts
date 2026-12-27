@@ -1,0 +1,42 @@
+import "server-only";
+import { sql } from "./context";
+import { requestApproval } from "./draft";
+
+export type Message = {
+  id: string; step: number; channel: string; wait_days: number; subject: string | null; body: string;
+  facts_used: string[]; simulated_sent_at: Date | null; status: "pending" | "approved" | "rejected"; note: string | null;
+};
+
+export async function loadMessages(leadId: string): Promise<Message[]> {
+  return sql()<Message[]>`
+    select m.id, m.step, m.channel, m.wait_days, m.subject, m.body, m.facts_used, m.simulated_sent_at,
+           coalesce(a.status, 'pending') as status, a.note
+      from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id
+      left join core.approval a on a.subject_type = 'message' and a.subject_id = m.id and a.content_hash = m.content_hash
+     where s.lead_id = ${leadId} order by m.step`;
+}
+
+/** An edit changes the content hash, so any earlier approval stops counting and a new one is requested. */
+export async function editMessage(messageId: string, subject: string | null, body: string): Promise<void> {
+  if (!body.trim()) throw new Error("The message is empty");
+  await sql().begin(async (tx) => {
+    await tx`update b2_outreach.message set subject = ${subject?.trim() || null}, body = ${body.trim()}, simulated_sent_at = null where id = ${messageId}`;
+    await requestApproval(tx, messageId);
+    await tx`update core.lead set next_step = 'Review the drafts' where stage = 'drafted' and id =
+      (select s.lead_id from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where m.id = ${messageId})`;
+  });
+}
+
+/** SIMULATION. Marks the sequence as sent if, and only if, a person approved every message. No code here can send anything. */
+export async function simulateSend(leadId: string): Promise<void> {
+  await sql().begin(async (tx) => {
+    const messages = await tx<{ id: string; approved: boolean }[]>`
+      select m.id, core.is_approved('message', m.id, m.content_hash) as approved
+        from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = ${leadId} for update of m`;
+    if (messages.length === 0 || messages.some((m) => !m.approved)) throw new Error("Every message has to be approved first");
+    const [lead] = await tx<{ stage: string }[]>`select stage from core.lead where id = ${leadId}`;
+    if (lead.stage === "lost") throw new Error("This company said no, so nothing more goes out");
+    await tx`update b2_outreach.message set simulated_sent_at = now() where id in ${tx(messages.map((m) => m.id))}`;
+    await tx`update core.lead set stage = 'contacted', next_step = 'Wait for a reply, or call (simulation)' where id = ${leadId} and stage in ('new', 'drafted')`;
+  });
+}

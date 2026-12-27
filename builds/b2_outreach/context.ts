@@ -1,0 +1,106 @@
+import "server-only";
+import { db } from "@/shared/db";
+import type { ProviderSetting } from "./providers";
+
+export const sql = () => db("b2_outreach");
+
+export type Fact = { value: unknown; confidence: number; is_estimate: boolean; source_url: string | null; note: string | null };
+export type Signal = { type: string; title: string; source_url: string; observed_at: string };
+export type Lead = {
+  lead_id: string; campaign_id: string; campaign_key: string; language: string; company_name: string;
+  website: string | null; city: string | null; industry: string | null; rank: number; score: number | null;
+  stage: string; next_step: string | null; next_step_at: Date | null; summary: string | null;
+  facts: Record<string, Fact>; signals: Signal[];
+};
+export type Contact = { id: string; full_name: string; role_title: string | null; persona: string | null; consented_channels: string[] };
+export type Persona = { key: string; label: string; cares_about: string[] };
+export type Step = { channel: string; wait_days: number };
+export type Outreach = {
+  top_n: number; min_steps: number; steps: Step[]; call_languages: string[];
+};
+
+const DEFAULT_STEPS: Step[] = [
+  { channel: "email", wait_days: 0 },
+  { channel: "linkedin", wait_days: 3 },
+  { channel: "email", wait_days: 4 },
+  { channel: "linkedin", wait_days: 5 },
+];
+
+// From the case study. Add "product" to the brand setting to change it.
+const DEFAULT_PRODUCT = [
+  "Office lunch for companies, and corporate catering",
+  "Employees order individually on the platform from a rotating weekly menu",
+  "Companies can subsidise the meals and choose how much",
+  "Fresh meals are delivered to the office in reusable packaging",
+  "About to open in this city: no customers and no local references there yet",
+];
+
+export async function loadSettings(campaignId: string) {
+  const [row] = await sql()<{ outreach: Partial<Outreach>; brand: Record<string, unknown>; providers: ProviderSetting; language: string; config: Record<string, unknown> }[]>`
+    select core.get_setting(id, 'outreach') as outreach, core.get_setting(id, 'brand') as brand,
+           coalesce(core.get_setting(id, 'providers'), '{}') as providers, language, config
+      from core.campaign where id = ${campaignId}`;
+  const outreach: Outreach = {
+    top_n: row.outreach?.top_n ?? 10,
+    min_steps: row.outreach?.min_steps ?? 3,
+    steps: row.outreach?.steps ?? DEFAULT_STEPS,
+    call_languages: row.outreach?.call_languages ?? [...new Set([row.language, "en-GB"])],
+  };
+  if (outreach.steps.length < outreach.min_steps) throw new Error("The outreach setting has fewer steps than min_steps");
+  return {
+    outreach,
+    brand: { product: DEFAULT_PRODUCT, ...row.brand } as Record<string, unknown>,
+    providers: row.providers,
+    timeZone: (row.config.time_zone as string | undefined) ?? "Europe/Berlin",
+  };
+}
+
+export async function loadLead(leadId: string): Promise<{ lead: Lead; contact: Contact | null }> {
+  const [lead] = await sql()<Lead[]>`select *, rank::int as rank, score::float as score from core.v_lead where lead_id = ${leadId}`;
+  if (!lead) throw new Error("Lead not found");
+  const [contact] = await sql()<Contact[]>`
+    select v.id, v.full_name, v.role_title, v.persona, v.consented_channels
+      from core.v_contact v join core.lead l on l.company_id = v.company_id
+     where l.id = ${leadId} order by v.is_decision_maker desc, v.created_at limit 1`;
+  return { lead, contact: contact ?? null };
+}
+
+export async function listPersonas(): Promise<Persona[]> {
+  return sql()<Persona[]>`select key, label, coalesce(config->'cares_about', '[]') as cares_about
+    from core.vocab where kind = 'persona' and active order by label`;
+}
+
+export async function pickPersona(wanted: string | null | undefined, contact: Contact | null): Promise<Persona> {
+  const personas = await listPersonas();
+  const persona = personas.find((p) => p.key === (wanted || contact?.persona)) ?? personas[0];
+  if (!persona) throw new Error("There is no active persona");
+  return persona;
+}
+
+export type Grounding = { ref: string; text: string; source_url: string | null; quotable: boolean };
+
+/** Everything we know about the company. Estimates may steer the angle but must not be stated. */
+export function grounding(lead: Lead): Grounding[] {
+  const items: Grounding[] = [];
+  if (lead.industry) items.push({ ref: "industry", text: `Industry: ${lead.industry}`, source_url: null, quotable: true });
+  if (lead.city) items.push({ ref: "city", text: `Location: ${lead.city}`, source_url: null, quotable: true });
+  for (const signal of lead.signals) {
+    items.push({ ref: `signal:${signal.type}`, text: `${signal.title} (seen ${signal.observed_at})`, source_url: signal.source_url, quotable: true });
+  }
+  for (const [key, fact] of Object.entries(lead.facts)) {
+    if (fact.value === null) continue;
+    items.push({
+      ref: `fact:${key}`, text: `${key} = ${JSON.stringify(fact.value)}`, source_url: fact.source_url,
+      quotable: !fact.is_estimate && fact.confidence >= 0.7 && fact.source_url !== null,
+    });
+  }
+  return items;
+}
+
+export function describe(items: Grounding[]): string {
+  const line = (item: Grounding) => `- [${item.ref}] ${item.text}`;
+  return [
+    "Known and public (you may mention these):", ...items.filter((i) => i.quotable).map(line),
+    "Our own estimates (use them to choose the angle, never state them):", ...items.filter((i) => !i.quotable).map(line),
+  ].join("\n");
+}

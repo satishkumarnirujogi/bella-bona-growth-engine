@@ -1,0 +1,163 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { CallPart } from "@/builds/b2_outreach/call";
+import { call as startCall } from "../../actions";
+import css from "../../outreach.module.css";
+import { CallAudio } from "./call-audio";
+
+type State = "idle" | "connecting" | "thinking" | "speaking" | "listening" | "filing";
+const LABEL: Record<State, string> = {
+  idle: "", connecting: "Connecting…", thinking: "Agent is thinking…", speaking: "Agent is speaking", listening: "Your turn, just speak", filing: "Writing the result to the CRM…",
+};
+
+export function CallPanel(props: {
+  leadId: string; persona: string; personas: { key: string; label: string }[]; languages: string[]; voices: { key: string; label: string }[]; fileName: string;
+}) {
+  const router = useRouter();
+  const [state, setState] = useState<State>("idle");
+  const [lines, setLines] = useState<{ who: "Agent" | "You"; text: string }[]>([]);
+  const [error, setError] = useState<string>();
+  const [download, setDownload] = useState<{ url: string; name: string }>();
+  const [language, setLanguage] = useState(props.languages[0]);
+  const [persona, setPersona] = useState(props.persona);
+  const [voice, setVoice] = useState(props.voices[0].key);
+  const [microphone, setMicrophone] = useState(true);
+  const audio = useRef<CallAudio>(null);
+  const live = useRef<{ id: string; lines: number; over: boolean }>(null);
+
+  useEffect(() => () => { if (live.current) live.current.over = true; audio.current?.close(); }, []);
+
+  async function start() {
+    setError(undefined); setLines([]); setDownload(undefined); setState("connecting");
+    try {
+      const sound = (audio.current = new CallAudio());
+      await sound.open(microphone); // must follow the click directly, or browsers keep sound blocked
+      const { callId, error } = await startCall(props.leadId, { language, persona, voice });
+      if (!callId) throw new Error(error);
+      live.current = { id: callId, lines: 0, over: false };
+      await turn(null);
+    } catch (e) {
+      const denied = e instanceof DOMException && e.name === "NotAllowedError";
+      setError(denied ? "The browser blocked the microphone. Allow it, or untick the microphone and type instead." : message(e));
+      audio.current?.close();
+      setState("idle");
+    }
+  }
+
+  /** Sends what the prospect said and plays the answer. Then it listens again. */
+  async function turn(input: Blob | string | null) {
+    const call = live.current;
+    if (!call || call.over) return;
+    setState("thinking");
+    let hangUp = false;
+    try {
+      const response = await fetch(`/b2_outreach/call/${call.id}/turn?lines=${call.lines}`, {
+        method: "POST",
+        headers: { "Content-Type": input instanceof Blob ? input.type : "text/plain; charset=utf-8" },
+        body: input ?? "",
+      });
+      if (!response.ok || !response.body) throw new Error((await response.text()) || `Error ${response.status}`);
+      let playing = Promise.resolve();
+      for await (const part of readParts(response.body)) {
+        if (call.over) return;
+        if (part.type === "error") throw new Error(part.message);
+        if (part.type === "heard" && part.text) setLines((all) => [...all, { who: "You", text: part.text }]);
+        if (part.type === "say" && part.text) setLines((all) => [...all, { who: "Agent", text: part.text }]);
+        if (part.type === "audio") {
+          setState("speaking");
+          const clip = Uint8Array.from(atob(part.data), (c) => c.charCodeAt(0));
+          playing = playing.then(() => audio.current!.play(clip.buffer));
+        }
+        if (part.type === "done") { call.lines = part.lines; hangUp = part.hangUp; }
+      }
+      await playing;
+    } catch (e) {
+      setError(message(e)); // the call stays open, so the prospect can simply repeat the sentence
+    }
+    if (call.over) return;
+    if (hangUp) return finish();
+    setState("listening");
+    if (!audio.current?.hasMicrophone) return;
+    const spoken = await audio.current.listen();
+    if (spoken && !call.over) await turn(spoken);
+  }
+
+  async function finish() {
+    const call = live.current;
+    if (!call || call.over) return;
+    call.over = true;
+    setState("filing");
+    try {
+      const recording = await audio.current!.close();
+      if (recording) {
+        const name = `${props.fileName}.${recording.type.includes("mp4") ? "m4a" : "webm"}`;
+        setDownload({ url: URL.createObjectURL(recording), name });
+      }
+      const response = await fetch(`/b2_outreach/call/${call.id}/finish`, {
+        method: "POST", headers: { "Content-Type": recording?.type ?? "text/plain" }, body: recording ?? "",
+      });
+      if (!response.ok) throw new Error(await response.text());
+      setError((await response.json()).warning);
+    } catch (e) {
+      setError(message(e));
+    }
+    setState("idle");
+    router.refresh();
+  }
+
+  const active = state !== "idle";
+  return (
+    <div className={css.call}>
+      {!active && (
+        <div className={css.bar}>
+          <label>Language <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+            {props.languages.map((l) => <option key={l} value={l}>{new Intl.DisplayNames("en", { type: "language" }).of(l.split("-")[0])}</option>)}
+          </select></label>
+          <label>You are <select value={persona} onChange={(e) => setPersona(e.target.value)}>
+            {props.personas.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select></label>
+          <label>Voice <select value={voice} onChange={(e) => setVoice(e.target.value)}>
+            {props.voices.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}
+          </select></label>
+          <label><input type="checkbox" checked={microphone} onChange={(e) => setMicrophone(e.target.checked)} /> Use my microphone</label>
+          <button className={css.primary} onClick={start}>Start call</button>
+        </div>
+      )}
+      {active && (
+        <div className={css.bar}>
+          <span className={css.state} data-state={state} role="status">{LABEL[state]}</span>
+          {state === "listening" && microphone && <button onClick={() => audio.current?.stopListening()}>I am done speaking</button>}
+          <button onClick={finish} disabled={state === "connecting" || state === "filing"}>Hang up</button>
+        </div>
+      )}
+      <div aria-live="polite">{lines.map((l, i) => <p key={i} className={l.who === "You" ? css.you : css.agent}><strong>{l.who}</strong> {l.text}</p>)}</div>
+      {state === "listening" && !microphone && (
+        <form className={css.bar} onSubmit={(e) => {
+          e.preventDefault();
+          const text = String(new FormData(e.currentTarget).get("text")).trim();
+          if (text) void turn(text);
+        }}>
+          <input name="text" aria-label="Your answer" placeholder="Type what the prospect says" autoFocus autoComplete="off" />
+          <button>Say it</button>
+        </form>
+      )}
+      {error && <p role="alert" className={css.error}>{error}</p>}
+      {download && <p><a href={download.url} download={download.name}>Download the recording</a></p>}
+    </div>
+  );
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+async function* readParts(body: ReadableStream<Uint8Array>): AsyncGenerator<CallPart | { type: "error"; message: string }> {
+  const reader = body.pipeThrough(new TextDecoderStream() as ReadableWritablePair<string, Uint8Array>).getReader();
+  let rest = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const parts = (rest + value).split("\n");
+    rest = parts.pop()!;
+    for (const part of parts) if (part) yield JSON.parse(part);
+  }
+}

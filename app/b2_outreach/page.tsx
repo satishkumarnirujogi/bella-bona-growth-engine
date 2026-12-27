@@ -1,0 +1,75 @@
+import Link from "next/link";
+import { sql } from "@/builds/b2_outreach/context";
+import { DraftAll, SyncEvents } from "./controls";
+import css from "./outreach.module.css";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 120; // drafting one lead can take up to a minute
+
+type Row = {
+  lead_id: string; company_name: string; rank: number; score: number | null; stage: string; next_step: string | null;
+  next_step_at: Date | null; messages: number; approved: number; outcome: string | null;
+};
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
+  const db = sql();
+  const campaigns = await db<{ id: string; key: string; city: string; top_n: number }[]>`
+    select id, key, city, coalesce((core.get_setting(id, 'outreach')->>'top_n')::int, 10) as top_n
+      from core.campaign c where active order by exists (select 1 from core.lead where campaign_id = c.id) desc,
+      coalesce(config->>'is_sample', 'false'), created_at desc`;
+  const wanted = (await searchParams).campaign;
+  const campaign = campaigns.find((c) => c.key === wanted) ?? campaigns[0];
+  if (!campaign) return <main><h1>Outreach</h1><p>There is no active campaign yet.</p></main>;
+  const rows = await db<Row[]>`
+    select v.lead_id, v.company_name, v.rank::int as rank, v.score::float as score, st.label as stage, v.next_step, v.next_step_at,
+           (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = v.lead_id) as messages,
+           (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id
+             where s.lead_id = v.lead_id and core.is_approved('message', m.id, m.content_hash)) as approved,
+           (select c.outcome from b2_outreach.call c where c.lead_id = v.lead_id and c.ended_at is not null order by c.started_at desc limit 1) as outcome
+      from core.v_lead v join core.vocab st on st.kind = 'stage' and st.key = v.stage
+     where v.campaign_id = ${campaign.id} order by v.rank limit 100`;
+  const top = rows.filter((r) => r.score !== null && r.rank <= campaign.top_n);
+  const missing = top.filter((r) => r.messages === 0).length;
+
+  return (
+    <main className={css.page}>
+      <SyncEvents />
+      <p className={css.notice}>Simulation. Nothing on these pages can send a message or call a real number.</p>
+      <h1>Outreach</h1>
+      <nav className={css.tabs} aria-label="City">
+        {campaigns.map((c) => (
+          <Link key={c.id} href={`/b2_outreach?campaign=${c.key}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>
+        ))}
+      </nav>
+      {rows.length === 0 ? <p>No companies here yet. The lead engine adds them.</p> : (
+        <>
+          <div className={css.bar}>
+            <DraftAll campaignId={campaign.id} missing={missing} topN={campaign.top_n} />
+            <Link href="/b0_console">Approve drafts</Link>
+            <a href={`/b2_outreach/export?campaign=${campaign.key}`}>Download sequences</a>
+          </div>
+          <div className={css.scroll}>
+            <table>
+              <thead><tr><th>#</th><th>Company</th><th>Score</th><th>Status</th><th>Drafts approved</th><th>Next step</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.lead_id}>
+                    <td>{r.rank}</td>
+                    <td><Link href={`/b2_outreach/lead/${r.lead_id}`}>{r.company_name}</Link></td>
+                    <td>{r.score ?? "–"}</td>
+                    <td>{r.stage}</td>
+                    <td>{r.messages ? `${r.approved} of ${r.messages}` : "–"}</td>
+                    <td>{r.next_step ?? "–"}{r.next_step_at && <small className={css.when}>{showTime(r.next_step_at)}</small>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
+const showTime = (date: Date) =>
+  date.toLocaleString("en-GB", { timeZone: "Europe/Berlin", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
