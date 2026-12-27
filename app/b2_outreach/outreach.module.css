@@ -1,0 +1,41 @@
+.page { max-width: 68rem; }
+.page h1 { margin: 0.5rem 0; }
+.page section { margin-top: 2.5rem; }
+.page button, .page select, .page input, .page textarea { font: inherit; }
+.page button { padding: 0.45rem 0.9rem; border-radius: 0.4rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); cursor: pointer; }
+.page button:disabled { opacity: 0.5; cursor: default; }
+.page button.primary { background: #1d6b45; color: #fff; border-color: #1d6b45; }
+.page button.quiet { background: none; padding: 0.2rem 0.6rem; }
+.page select, .page input:not([type="checkbox"]), .page textarea { padding: 0.4rem 0.5rem; border-radius: 0.4rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); max-width: 100%; }
+.notice { display: inline-block; margin: 0; padding: 0.3rem 0.7rem; border-radius: 0.4rem; background: color-mix(in srgb, #d08a00 20%, transparent); }
+.bar { display: flex; flex-wrap: wrap; gap: 0.8rem 1.2rem; align-items: center; margin: 1rem 0; }
+.bar input[name="text"] { flex: 1; min-width: 12rem; }
+.tabs { display: flex; gap: 1rem; margin: 1rem 0; }
+.tabs a[aria-current] { font-weight: 700; text-decoration: none; }
+.scroll { overflow-x: auto; }
+.when { display: block; opacity: 0.75; }
+.crm { padding: 1rem 1.2rem; border-radius: 0.6rem; background: color-mix(in srgb, #1d6b45 12%, transparent); }
+.page section.crm { margin-top: 1rem; }
+.crm dl { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin: 0; }
+.crm dt { font-size: 0.85rem; opacity: 0.75; }
+.crm dd { margin: 0; font-weight: 600; max-width: 28rem; }
+.card { margin: 1rem 0; padding: 1rem 1.2rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 0.6rem; }
+.card h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.card h3::first-letter { text-transform: uppercase; }
+.card audio { width: 100%; }
+.body { white-space: pre-wrap; max-width: 42rem; }
+.pending, .approved, .rejected { margin-left: 0.7rem; padding: 0.1rem 0.5rem; border-radius: 1rem; font-size: 0.8rem; font-weight: 500; }
+.pending { background: color-mix(in srgb, #d08a00 25%, transparent); }
+.approved { background: color-mix(in srgb, #1d6b45 30%, transparent); }
+.rejected { background: color-mix(in srgb, #c03030 30%, transparent); }
+.call { padding: 0.4rem 1.2rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 0.6rem; }
+.agent, .you { max-width: 36rem; padding: 0.6rem 0.9rem; border-radius: 0.7rem; margin: 0.6rem 0; }
+.agent { background: color-mix(in srgb, currentColor 8%, transparent); }
+.you { background: color-mix(in srgb, #1d6b45 22%, transparent); margin-left: auto; }
+.state { font-weight: 600; min-width: 12rem; }
+.state[data-state="listening"] { color: light-dark(#1d6b45, #6fd3a0); }
+.edit { display: grid; gap: 0.7rem; margin-top: 0.8rem; }
+.edit label { display: grid; gap: 0.2rem; }
+.error { color: light-dark(#a11d1d, #ff9a9a); }
+.good { font-weight: 600; }
+.sources { display: block; margin-bottom: 0.6rem; }
