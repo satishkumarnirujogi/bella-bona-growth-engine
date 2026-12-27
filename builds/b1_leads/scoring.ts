@@ -4,9 +4,7 @@ export type Icp = {
   headcount_min: number;
   headcount_max: number | null;
   industries: string[];
-  /** Up to this many people in total, a company based here is taken to sit in one place. */
-  single_site_max?: number;
-  /** Above that, the share of all staff assumed to work at the local head office. */
+  /** For companies with several sites: the share of all staff assumed to work at the one here. */
   hq_share?: number;
   /** Above this total, no share is assumed: the number on site stays unknown. */
   group_min?: number;
@@ -14,6 +12,9 @@ export type Icp = {
   /** Whom to look for first. Personas not listed come last. */
   persona_order?: string[];
 };
+/** A contact named on a job ad or a department page may not decide anything. */
+export const vague = (role: string) => /ansprechpartner|contact|kontakt/i.test(role);
+
 export type Part = { key: string; points: number; max: number; reason: string };
 export type ScoreInput = {
   industry: string | null;
@@ -66,6 +67,7 @@ export function score(input: ScoreInput, weights: Weights, icp: Icp): { total: n
   if (!c) add("decision_maker", 0, "No named decision-maker found");
   else if (c.persona === "ceo" && (h?.value ?? input.groupTotal ?? 0) > 250)
     add("decision_maker", 0.5, `${c.role}: named, but rarely decides on lunch at this size`);
+  else if (vague(c.role)) add("decision_maker", 0.5, `${c.role}: named, but the role is unclear`);
   else add("decision_maker", 1, `${c.role}: named on a public page`);
 
   return { total: Math.round(parts.reduce((n, p) => n + p.points, 0) * 10) / 10, parts };

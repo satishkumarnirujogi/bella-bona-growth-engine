@@ -59,3 +59,10 @@ export function excerpt(text: string, towns: string[], limit = 14_000): string {
   const kept = [...text.slice(limit).matchAll(place)].slice(0, 3).map((m) => text.slice(limit + m.index - 200, limit + m.index + 200));
   return [text.slice(0, limit), ...kept].join("\n…\n");
 }
+
+/** Finds "Street 1, 90000 Town" by pattern, for when the model overlooks it. */
+export function findAddress(text: string, towns: string[]): { street: string; postal_code: string; city: string; quote: string } | null {
+  const town = towns.map((t) => t.replace(/[^\p{L}\p{N} ]/gu, ".")).join("|");
+  const m = text.match(new RegExp(`(\\p{Lu}[\\p{L}.\\- ]{2,40}\\s\\d{1,4}(?:\\s?[-–/]\\s?\\d{1,4})?\\s?[a-z]?)[\\s,|·•*]{1,12}(?:D[-– ]\\s?)?(\\d{5})\\s+(${town})(?![\\p{L}])`, "u"));
+  return m && { street: m[1].trim(), postal_code: m[2], city: m[3], quote: m[0] };
+}

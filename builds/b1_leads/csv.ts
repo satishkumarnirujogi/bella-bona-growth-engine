@@ -7,7 +7,7 @@ export async function readLeads(sql: Sql, campaignId: string) {
     from core.v_lead l join core.company co on co.id = l.company_id
     left join lateral (select full_name, role_title, source_url from core.contact c
       where c.company_id = l.company_id and c.is_decision_maker order by c.created_at limit 1) p on true
-    where l.campaign_id = ${campaignId} order by l.rank, l.company_name`;
+    where l.campaign_id = ${campaignId} and l.score is not null order by l.rank, l.company_name`;
 }
 
 export async function leadsCsv(sql: Sql, key: string): Promise<string> {

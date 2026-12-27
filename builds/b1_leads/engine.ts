@@ -1,9 +1,9 @@
 // The lead engine. One run = many short steps; core.run.cursor and b1_leads.candidate say what is left,
 // so a run survives time limits and crashes, and any caller (page, schedule, command line) can continue it.
 import type { Sql } from "postgres";
-import { companyKey, domainOf, excerpt, names, numbersIn, quoted, squash, type Page } from "./evidence";
+import { companyKey, domainOf, excerpt, findAddress, names, numbersIn, quoted, squash, type Page } from "./evidence";
 import { ProviderError, type JobAd, type Providers } from "./providers";
-import { score, type Icp, type Weights } from "./scoring";
+import { score, vague, type Icp, type Weights } from "./scoring";
 
 type Campaign = { id: string; key: string; city: string; country: string; language: string; config: Record<string, any> };
 type Term = { kind: string; template: string; signal_type: string | null };
@@ -310,6 +310,7 @@ async function enrich(ctx: Context, c: Candidate): Promise<string | null> {
     kind: string; industry: string;
     address: ({ street: string | null; postal_code: string; city: string; source: number; quote: string }) | null;
     headcounts: { number: number; scope: string; source: number; quote: string }[];
+    several_sites: boolean;
     canteen: { has_canteen: boolean; source: number; quote: string } | null;
     lunch_solution: { description: string; source: number; quote: string } | null;
     benefits: { title: string; source: number; quote: string } | null;
@@ -321,9 +322,10 @@ Report only what a source states. Every "quote" must be copied word for word fro
 - industry: the closest of the given values. Read them broadly: "industrial" includes makers of any goods, engineering, logistics, energy and technical services. Use "other" only for retail, hospitality, health care, crafts and the public sector.
 - address: their address in ${ctx.area.join(" or ")}. Null if they state none there. The quote must contain postal code and city.
 - headcounts: every number of employees stated, "site" if it is for ${ctx.area.join(" or ")} only, "total" for the whole company. Current numbers only, not history or goals.
+- several_sites: true if any source shows that the company has offices or plants in more than one town.
 - canteen: whether their site in this area has its own canteen or company restaurant. Null if not stated.
 - lunch_solution: any lunch benefit, such as a meal subsidy, free lunch, food trucks or an outside caterer. Null if none.
-- benefits: the strongest staff benefit their website advertises about workplace, food or health. Null if none.
+- benefits: a staff benefit about food, such as a meal subsidy, free food or healthy meals, or one described as new. "title" names it in English. Null if none.
 - people: named staff with a leading role, for example management, HR, office, facility, finance or purchasing. The quote must contain the name.`,
     showSources(sources),
     object({
@@ -331,6 +333,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
       industry: { type: "string", enum: [...icp.industries, "other"] },
       address: { anyOf: [object({ street: maybe, postal_code: str, city: str, ...claim }), { type: "null" }] },
       headcounts: list({ number: int, scope: { type: "string", enum: ["site", "total"] }, ...claim }),
+      several_sites: { type: "boolean" },
       canteen: { anyOf: [object({ has_canteen: { type: "boolean" }, ...claim }), { type: "null" }] },
       lunch_solution: { anyOf: [object({ description: str, ...claim }), { type: "null" }] },
       benefits: { anyOf: [object({ title: str, ...claim }), { type: "null" }] },
@@ -346,9 +349,19 @@ Report only what a source states. Every "quote" must be copied word for word fro
   // Other spellings, such as "Nuremberg", can be listed in the campaign's config.
   const towns = [...ctx.area, ...(campaign.config.city_aliases ?? [])].map(squash);
   const inArea = (city: string) => towns.some((town) => `${city} `.startsWith(`${town} `)); // "Roth", not "Rothenburg"
-  const address = proven(found.address && { ...found.address, city: found.address.city.replace(/^[\s\d]+/, "") });
-  const addressOk = address && inArea(squash(address.city)) && quoted(address.city, address.quote) && quoted(address.postal_code, address.quote);
-  if (!addressOk) return `No address in or near ${campaign.city} found on a public page`;
+  let address = proven(found.address && { ...found.address, city: found.address.city.replace(/^[\s\d]+/, "") });
+  // Town names repeat ("Altdorf" is also near Landshut), so the postcode has to match too where the campaign gives one.
+  const prefixes: string[] = campaign.config.postcode_prefixes ?? [];
+  const inPostcodes = (code: string) => !prefixes.length || prefixes.some((p) => code.replace(/\D/g, "").startsWith(p));
+  const fits = address && inPostcodes(address.postal_code) && inArea(squash(address.city)) && quoted(address.city, address.quote) && quoted(address.postal_code, address.quote);
+  if (!fits) {
+    address = null;
+    for (const [i, source] of sources.entries()) {
+      const seen = source.own && findAddress(source.text, [...ctx.area, ...(campaign.config.city_aliases ?? [])]);
+      if (seen && inPostcodes(seen.postal_code)) { address = { ...seen, source: i, url: source.url }; break; }
+    }
+  }
+  if (!address) return `No address in or near ${campaign.city} found on a public page`;
   if ((campaign.config.city_aliases ?? []).includes(address.city)) address.city = campaign.city;
 
   const counts = found.headcounts.map(proven).filter((h) => h !== null).filter((h) => numbersIn(h.quote).includes(h.number) && h.number > 0);
@@ -366,12 +379,12 @@ Report only what a source states. Every "quote" must be copied word for word fro
     headcount = Infinity;
     facts.push({ key: "headcount_onsite", value: null, confidence: 0.5, url: total.url, note: `Only a group total of ${total.number} was found, no number for this site` });
   } else if (total) {
-    const small = total.number <= (icp.single_site_max ?? 250);
     const share = icp.hq_share ?? 0.4;
-    headcount = small ? total.number : Math.round(total.number * share);
+    headcount = found.several_sites ? Math.round(total.number * share) : total.number;
     facts.push({
-      key: "headcount_onsite", value: headcount, confidence: small ? 0.6 : 0.3, estimate: true, url: total.url,
-      note: small ? `Estimate: company states ${total.number} people in total, taken as one site` : `Estimate: ${share * 100}% of the stated total of ${total.number}; no number for this site was found`,
+      key: "headcount_onsite", value: headcount, confidence: found.several_sites ? 0.3 : 0.6, estimate: true, url: total.url,
+      note: found.several_sites ? `Estimate: ${share * 100}% of the stated total of ${total.number}, because there are several sites and none states its own number`
+        : `Estimate: company states ${total.number} people in total, and no other site was found`,
     });
   } else return "Number of employees not found";
   if (headcount < icp.headcount_min) return `Too small: about ${headcount} people on site`;
@@ -389,15 +402,22 @@ Report only what a source states. Every "quote" must be copied word for word fro
   if (open && open.total >= 10 && ctx.vocab.some((v) => v.kind === "signal_type" && v.key === "headcount_growth"))
     signals.push({ type: "headcount_growth", title: `${open.total} open jobs in the area`, url: open.url, date: today(), data: { open_jobs: open.total } });
   const benefit = proven(found.benefits);
-  if (benefit) signals.push({ type: "new_benefits", title: `Advertises: ${benefit.title}`, url: benefit.url, date: today(), data: { quote: benefit.quote } });
-  signals.push(...(await newsSignals(ctx, c.name, await searchAll("news"), sources, isOwn)));
+  const { claims, staff } = await newsSignals(ctx, c.name, await searchAll("news"), sources, isOwn);
+  if (!site && staff) {
+    // News often gives the number for this site when the company's own pages do not.
+    if (staff.number < icp.headcount_min) return `Too small: ${staff.number} people on site`;
+    facts.splice(facts.findIndex((f) => f.key === "headcount_onsite"), 1,
+      { key: "headcount_onsite", value: staff.number, confidence: 0.7, url: staff.url, note: staff.quote });
+  }
+  if (benefit) claims.push({ type: "new_benefits", title: `Offers staff: ${benefit.title}`, url: benefit.url, date: today(), data: { quote: benefit.quote, undated: false } });
+  signals.push(...(await reviewSignals(ctx, c.name, claims)));
 
   // One decision-maker: the person closest to the lunch decision.
   const order = icp.persona_order ?? ["office_manager", "hr", "facility_manager", "ceo", "finance", "procurement"];
   const place = (p: string) => (order.indexOf(p) + 1 || order.length + 1);
   const person = found.people.map(proven).filter((p) => p !== null)
     .filter((p) => p.persona !== "other" && quoted(p.name, p.quote) && /\S\s+\S/.test(p.name))
-    .sort((a, b) => place(a.persona) - place(b.persona))[0];
+    .sort((a, b) => Number(vague(a.role)) - Number(vague(b.role)) || place(a.persona) - place(b.persona))[0];
 
   await sql.begin(async (tx) => {
     const [{ id: company }] = await tx`select core.ensure_company(${c.name}, ${domain}, ${address.city}) as id`;
@@ -422,7 +442,23 @@ Report only what a source states. Every "quote" must be copied word for word fro
   return null;
 }
 
-async function newsSignals(ctx: Context, company: string, hits: { url: string; title: string; snippet: string }[], own: Source[], isOwn: (url: string) => boolean) {
+type Claim = { type: string; title: string; url: string; date: string; data: { quote: string; undated: boolean } };
+
+/** A second, separate look: does the quote alone prove the signal? Whoever finds signals tends to see too many. */
+async function reviewSignals(ctx: Context, company: string, claims: Claim[]): Promise<Claim[]> {
+  if (!claims.length) return [];
+  const rules = new Map((await ctx.sql`select type, proof from b1_leads.signal_rule`).map((r) => [r.type, r.proof]));
+  const labels = new Map(ctx.vocab.filter((v) => v.kind === "signal_type").map((v) => [v.key, v.label]));
+  const { verdicts } = await ask<{ verdicts: { number: number; reason: string; proven: boolean }[] }>(ctx,
+    `You are a strict checker. For each claim about the company "${company}", decide whether its quote alone proves the signal, by the rule given. Today is ${today()}.
+The quote counts, not the title. If the quote is about history, is vague, or needs outside knowledge, it is not proven. When in doubt, it is not proven. "reason" is one short sentence.`,
+    claims.map((c, i) => `<claim number="${i}">\nsignal: ${labels.get(c.type)}\nrule: ${rules.get(c.type) ?? labels.get(c.type)}\ndate: ${c.data.undated ? "not stated" : c.date}\ntitle: ${c.title}\nquote: ${c.data.quote}\n</claim>`).join("\n"),
+    object({ verdicts: list({ number: int, reason: str, proven: { type: "boolean" } }) }));
+  const yes = new Set(verdicts.filter((v) => v.proven).map((v) => v.number));
+  return claims.filter((_, i) => yes.has(i));
+}
+
+async function newsSignals(ctx: Context, company: string, hits: { url: string; title: string; snippet: string }[], own: Source[], isOwn: (url: string) => boolean): Promise<{ claims: Claim[]; staff: { number: number; quote: string; url: string } | null }> {
   const sources: Source[] = [...own.filter((s) => s.own)];
   const pages = await Promise.all(hits.slice(0, 2).map((h) => read(ctx, h.url)));
   hits.forEach((h, i) => {
@@ -431,15 +467,24 @@ async function newsSignals(ctx: Context, company: string, hits: { url: string; t
   });
   // These two are detected from job ads and career pages above.
   const types = ctx.vocab.filter((v) => v.kind === "signal_type" && !["hiring_office_hr", "new_benefits"].includes(v.key));
-  const { signals } = await ask<{ signals: { type: string; title: string; date: string | null; source: number; quote: string }[] }>(ctx,
+  const { signals, site_headcount } = await ask<{
+    signals: { type: string; title: string; date: string | null; source: number; quote: string }[];
+    site_headcount: { number: number; source: number; quote: string } | null;
+  }>(ctx,
     `Find events at the company "${company}" that show it may need a new office lunch solution in ${ctx.area.join(", ")}. Today is ${today()}.
 Types: ${types.map((t) => `${t.key} = ${t.label}`).join("; ")}.
-Report only what a source states about this company and this area. "quote" is copied word for word, at most 250 characters, and must prove the event on its own.
+Report only what a source states about this company and this area. "quote" is copied word for word, at most 250 characters, and must prove the event on its own. Being located here or having a number of employees is not an event.
 "date" is when it was published or happened, as YYYY-MM-DD (use the first day if only month or year is given), or null if the source gives none.
-"title" is one short English sentence. An empty list is a good answer; do not stretch weak hints.`,
+"title" is one short English sentence. An empty list is a good answer; do not stretch weak hints.
+"site_headcount" is the current number of employees this company has in ${ctx.area.join(" or ")}. The quote must contain the number and tie it to that place. Null if no source says so.`,
     showSources(sources),
-    object({ signals: list({ type: { type: "string", enum: types.map((t) => t.key) }, title: str, date: maybe, ...{ source: int, quote: str } }) }));
-  return signals.flatMap((s) => {
+    object({ signals: list({ type: { type: "string", enum: types.map((t) => t.key) }, title: str, date: maybe, source: int, quote: str }),
+      site_headcount: { anyOf: [object({ number: int, source: int, quote: str }), { type: "null" }] } }));
+  const h = site_headcount, from = h && sources[h.source];
+  const towns = [...ctx.area, ...(ctx.campaign.config.city_aliases ?? [])];
+  const staff = h && from && h.number > 0 && quoted(h.quote, from.text) && numbersIn(h.quote).includes(h.number) && towns.some((t) => names(t, h.quote))
+    ? { number: h.number, quote: h.quote, url: from.url } : null;
+  const claims = signals.flatMap((s): Claim[] => {
     const source = sources[s.source];
     if (!source || !quoted(s.quote, source.text)) return [];
     const valid = s.date && /^\d{4}-\d\d-\d\d$/.test(s.date) && !Number.isNaN(Date.parse(s.date)) && source.text.includes(s.date.slice(0, 4));
@@ -447,6 +492,7 @@ Report only what a source states about this company and this area. "quote" is co
     const date = valid ? (s.date! > today() ? today() : s.date!) : today();
     return [{ type: s.type, title: s.title, url: source.url, date, data: { quote: s.quote, undated: !valid } }];
   });
+  return { claims, staff };
 }
 
 // ---------- 3. score ----------
@@ -457,12 +503,18 @@ export async function rescore(sql: Sql, key: string): Promise<number> {
   const icp = await setting<Icp>(sql, campaign.id, "icp");
   const weights = await setting<Weights>(sql, campaign.id, "scoring");
   const types = new Map((await sql<Vocab[]>`select key, label, config from core.vocab where kind = 'signal_type' and active`).map((v) => [v.key, v]));
+  // Saved by an earlier run, turned down by a later check: it loses its score and with it its rank.
+  const out = (await sql`select domain from b1_leads.candidate where campaign_id = ${campaign.id} and domain is not null
+    group by domain having bool_or(status = 'rejected') and not bool_or(status = 'qualified')`).map((c) => c.domain);
+  await sql`update core.lead l set score = null, score_breakdown = null from core.company co
+    where co.id = l.company_id and l.campaign_id = ${campaign.id} and co.domain = any(${out}) and l.score is not null`;
   const leads = await sql`select l.lead_id, l.industry, l.facts, l.score, l.score_breakdown,
       (select coalesce(jsonb_agg(jsonb_build_object('type', s.type, 'observed_at', s.observed_at, 'undated', s.data->'undated')), '[]')
          from core.signal s where s.company_id = l.company_id) as signals,
       (select jsonb_build_object('role', coalesce(c.role_title, c.persona), 'persona', c.persona)
          from core.contact c where c.company_id = l.company_id and c.is_decision_maker order by c.created_at limit 1) as contact
-    from core.v_lead l where l.campaign_id = ${campaign.id}`;
+    from core.v_lead l where l.campaign_id = ${campaign.id}
+      and (l.domain is null or l.domain <> all (${out}))`;
   for (const l of leads) {
     const h = l.facts.headcount_onsite;
     const { total, parts } = score({
