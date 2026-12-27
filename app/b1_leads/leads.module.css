@@ -1,0 +1,14 @@
+.page { max-width: 78rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 1rem 0; }
+.actions button { font: inherit; padding: 0.5rem 0.9rem; cursor: pointer; }
+.cities { display: flex; flex-wrap: wrap; gap: 1rem; }
+.cities [aria-current] { font-weight: 700; text-decoration: none; color: inherit; }
+.log { max-height: 12rem; overflow: auto; padding: 0.75rem 0.75rem 0.75rem 2rem; font-size: 0.85rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.scroll { overflow-x: auto; }
+.scroll td, .scroll th { vertical-align: top; }
+.number { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.score { font-weight: 700; }
+.muted { opacity: 0.7; font-size: 0.875rem; }
+.details ul { margin: 0.25rem 0; padding-left: 1.1rem; }
+.details summary { cursor: pointer; }
+.details { min-width: 20rem; }
