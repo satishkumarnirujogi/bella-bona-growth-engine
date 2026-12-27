@@ -9,6 +9,7 @@ import { voicesFor } from "@/builds/b2_outreach/providers";
 import { loadMessages } from "@/builds/b2_outreach/sequence";
 import { files } from "@/shared/files";
 import { testMailbox } from "@/builds/b2_outreach/test-mail";
+import { CompanyLink } from "../../company-link";
 import { BookingForm, DraftOne, EditMessage, PreviewMessage, SendButton, SyncEvents } from "../../controls";
 import css from "../../outreach.module.css";
 import { CallPanel } from "./call-panel";
@@ -60,7 +61,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <p><Link href={`/b2_outreach?campaign=${lead.campaign_key}`}>{t("All companies")}</Link></p>
       <p className={css.notice}>{t("Simulation. Nothing on these pages can write to a company or call a real number.")}</p>
       <h1>{lead.company_name}</h1>
-      <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry && t.stored(lead.industry), lead.city].filter(Boolean).join(" · ")}</p>
+      <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry && t.stored(lead.industry), lead.city].filter(Boolean).join(" · ")} · <CompanyLink page={lead.facts.linkedin_page?.value} name={lead.company_name} /></p>
 
       <section className={css.crm} aria-label={t("CRM record")}>
         <dl>

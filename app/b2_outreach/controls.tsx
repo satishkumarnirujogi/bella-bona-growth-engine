@@ -1,9 +1,10 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@/app/language/client";
 import type { Text } from "@/app/language";
 import { cancelAppointment, draft, edit, listLeadsToDraft, saveAppointment, send, sendTest, syncEvents } from "./actions";
+import { useAction } from "./use-action";
 import css from "./outreach.module.css";
 
 /** Picks up approvals and new inbound leads whenever the page is opened. */
@@ -54,21 +55,6 @@ export function DraftAll({ campaignId, missing, topN }: { campaignId: string; mi
       {errors.map((e, i) => <p key={i} role="alert" className={css.error}>{t.stored(e)}</p>)}
     </>
   );
-}
-
-function useAction() {
-  const router = useRouter();
-  const [busy, start] = useTransition();
-  const [error, setError] = useState<string>();
-  const run = (work: () => Promise<{ error?: string }>, after?: () => void) =>
-    start(async () => {
-      setError(undefined);
-      const result = await work().catch((e) => ({ error: String(e) }));
-      setError(result.error);
-      if (!result.error) after?.();
-      router.refresh();
-    });
-  return { busy, error, run };
 }
 
 export function DraftOne({ leadId, contact, personas, now, hasDraft }: {

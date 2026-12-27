@@ -296,6 +296,8 @@ export async function finishCall(callId: string): Promise<void> {
     const ended = await tx`update b2_outreach.call set ended_at = now(), outcome = ${result.outcome}, summary = ${summary},
       objections = ${tx.json(result.objections)}, booked_for = ${bookedFor} where id = ${callId} and ended_at is null`;
     if (ended.count === 0) return; // another request filed it already
+    // The lead magnet's reminder to call them back is settled by a real conversation.
+    if (stage) await tx`update core.task set done_at = now() where lead_id = ${call.lead_id} and done_at is null and title like '%(agreed to a call)'`;
     if (bookedFor || wish) {
       // A newer call replaces a wish nobody has confirmed yet.
       await tx`update b2_outreach.booking set status = 'cancelled', updated_at = now() where lead_id = ${call.lead_id} and status = 'open'`;

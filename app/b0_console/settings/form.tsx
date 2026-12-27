@@ -77,6 +77,7 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         <div className={css.fields}>
           {field("Colleague who sends on LinkedIn", "linkedin_sender", linkedin.sender)}
           {field("Company page on LinkedIn", "linkedin_page", linkedin.page_url, { placeholder: "https://www.linkedin.com/company/" })}
+          {field("Connection requests per day", "linkedin_daily_limit", linkedin.daily_limit, { inputMode: "numeric" })}
         </div>
       </section>
 

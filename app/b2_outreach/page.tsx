@@ -4,6 +4,7 @@ import { calendarProvider } from "@/builds/b2_outreach/calendar";
 import { loadSettings, position, sql } from "@/builds/b2_outreach/context";
 import { listCallRequests } from "@/builds/b2_outreach/requests";
 import { testMailbox } from "@/builds/b2_outreach/test-mail";
+import { CompanyLink } from "./company-link";
 import { DraftAll, SyncEvents } from "./controls";
 import css from "./outreach.module.css";
 
@@ -12,7 +13,7 @@ export const maxDuration = 120; // drafting one lead can take up to a minute
 
 type Row = {
   lead_id: string; company_name: string; rank: number; score: number | null; stage: string; next_step: string | null;
-  next_step_at: Date | null; messages: number; approved: number; outcome: string | null;
+  next_step_at: Date | null; messages: number; approved: number; outcome: string | null; linkedin_page: string | null;
 };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
@@ -26,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const campaign = campaigns.find((c) => c.key === wanted) ?? campaigns[0];
   if (!campaign) return <main><h1>{t("Outreach")}</h1><p>{t("There is no active campaign yet.")}</p></main>;
   const rows = await db<Row[]>`
-    select v.lead_id, v.company_name, ${position()} as rank, v.score::float as score, st.label as stage, v.next_step, v.next_step_at,
+    select v.lead_id, v.company_name, ${position()} as rank, v.score::float as score, st.label as stage, v.next_step, v.next_step_at, v.facts->'linkedin_page'->>'value' as linkedin_page,
            (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = v.lead_id) as messages,
            (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id
              where s.lead_id = v.lead_id and core.is_approved('message', m.id, m.content_hash)) as approved,
@@ -69,6 +70,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             <h3>LinkedIn <span className={css.pending}>{t("sent by hand")}</span></h3>
             <p>{linkedin.sender || t("No colleague is chosen yet.")}{linkedin.page_url && <> · <a href={linkedin.page_url} target="_blank" rel="noreferrer">{t("Company page")}</a></>}</p>
             <p>{t("LinkedIn has no connection that lets an app or a company page write to people first. A colleague sends the text from their own profile.")} <Link href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
+            <p><Link href={`/b2_outreach/linkedin?campaign=${campaign.key}`}>{t("Connection notes")}</Link></p>
           </article>
         </div>
       </section>
@@ -107,7 +109,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                 {rows.map((r) => (
                   <tr key={r.lead_id}>
                     <td>{r.rank}</td>
-                    <td><Link href={`/b2_outreach/lead/${r.lead_id}`}>{r.company_name}</Link></td>
+                    <td><Link href={`/b2_outreach/lead/${r.lead_id}`}>{r.company_name}</Link> <small className={css.when}><CompanyLink page={r.linkedin_page} name={r.company_name} /></small></td>
                     <td>{r.score ?? "–"}</td>
                     <td>{t.stored(r.stage)}</td>
                     <td>{r.messages ? t("{done} of {all}", { done: r.approved, all: r.messages }) : "–"}</td>

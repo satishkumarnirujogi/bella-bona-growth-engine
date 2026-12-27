@@ -5,6 +5,7 @@ import { startCall } from "@/builds/b2_outreach/call";
 import { loadSettings } from "@/builds/b2_outreach/context";
 import { draftSequence, type DraftOptions } from "@/builds/b2_outreach/draft";
 import { handleEvents, leadsToDraft } from "@/builds/b2_outreach/events";
+import { editNote, markNote, writeNotes } from "@/builds/b2_outreach/notes";
 import { editMessage, simulateSend } from "@/builds/b2_outreach/sequence";
 import { atLocal } from "@/builds/b2_outreach/slots";
 import { sendTestToOurselves } from "@/builds/b2_outreach/test-mail";
@@ -68,6 +69,21 @@ export async function saveAppointment(bookingId: string, campaignId: string, for
 export async function cancelAppointment(bookingId: string): Promise<Result> {
   await requireStaff();
   return attempt(() => cancelBooking(bookingId));
+}
+
+export async function writeConnectionNotes(campaignId: string): Promise<Result> {
+  await requireStaff();
+  return attempt(() => writeNotes(campaignId));
+}
+
+export async function changeNote(leadId: string, body: string): Promise<Result> {
+  await requireStaff();
+  return attempt(() => editNote(leadId, body));
+}
+
+export async function tickNote(leadId: string, done: boolean): Promise<Result> {
+  await requireStaff();
+  return attempt(() => markNote(leadId, done));
 }
 
 export async function sendTest(messageId: string): Promise<Result> {

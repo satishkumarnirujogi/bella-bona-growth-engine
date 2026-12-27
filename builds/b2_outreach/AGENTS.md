@@ -12,7 +12,7 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 
 | Setting | Keys | Default |
 | --- | --- | --- |
-| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar`, `call` (both edited at `/b0_console/settings`) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
+| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar`, `call`, `linkedin` (all edited at `/b0_console/settings`) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
 | `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
 
@@ -27,6 +27,11 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 - Sending: "Send (simulated)" only marks approved messages. The one real email is "Send a test to our mailbox" (`test-mail.ts`): its recipient is always the sending mailbox itself (`SMTP_USER`) and never a parameter. LinkedIn is copy and paste, because its messaging API is for approved partners only and rules out automated messages.
 - The call: it runs in the browser with a person playing the prospect. No phone line is attached. The voices and the languages they speak are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
 - Call requests: `/b2_outreach` lists people who left a number and agreed to an AI call in the lunch calculator. Starting one checks that consent again and opens the browser call. A phone provider would go behind `startCall`, where the consent check already stands.
+
+## LinkedIn
+
+- `/b2_outreach/linkedin` is a list of connection notes that a colleague sends by hand (`notes.ts`). The app never contacts LinkedIn, because its terms forbid automated requests. A note has at most 200 characters with the real name, and `outreach.linkedin.daily_limit` (default 15, all cities together) caps how many can be ticked off per day.
+- A company links to its LinkedIn page only if the fact `linkedin_page` exists, taken from a link on the company's own website. Otherwise the link is a search with the name filled in.
 
 ## The calendar and the booking form
 
