@@ -4,7 +4,7 @@ import { checkMessages, type DraftMessage } from "./check";
 import { describe, grounding, loadLead, loadSettings, pickPersona, sql } from "./context";
 import { textProvider } from "./providers";
 
-const SCHEMA = {
+const schema = (refs: string[]) => ({
   type: "object", additionalProperties: false, required: ["messages"],
   properties: {
     messages: {
@@ -15,12 +15,12 @@ const SCHEMA = {
           step: { type: "integer" },
           subject: { type: ["string", "null"], description: "Only for emails" },
           body: { type: "string" },
-          facts_used: { type: "array", items: { type: "string" }, description: "The [refs] this text relies on" },
+          facts_used: { type: "array", items: { type: "string", enum: refs }, description: "The company facts this text relies on" },
         },
       },
     },
   },
-};
+});
 
 /** Writes (or rewrites) the sequence of one lead and asks for approval of every message. */
 export async function draftSequence(leadId: string, wantedPersona?: string): Promise<{ steps: number }> {
@@ -47,8 +47,11 @@ About us (the only claims you may make about us):
 ${JSON.stringify(brand)}
 
 Rules
-- Say only what the facts below support. Never invent customers, reviews, results, prices, people, links or events, and never claim we already serve this city. You may say that we open here soon. Do not dwell on having no customers here yet. Do not call a tasting free.
-- Never state an estimate, and never say how we researched the company. If a public signal is the reason for writing, mention it naturally.
+- Say only what the facts below support. Never invent customers, reviews, results, prices, people, links or events, and never claim we already serve this area. You may say where we open soon, exactly as "launch" says, and never that we open in the company's own town if that is a different one. Do not dwell on having no customers there yet. Do not call a tasting free.
+- Never state an estimate, and never say how we researched the company. If a public signal is the reason for writing, mention it naturally, no bigger and no more certain than the fact itself. If there is none, start from what the reader cares about and do not pretend to have noticed something.
+- Leave out revenue, investment sums and other financial figures.
+- If they already offer staff meals, respect that and write how we could add to it. Never call their offer insufficient. We do not know whether they have a canteen unless a fact says so.
+- Use the short everyday name of the company, without the legal form.
 - Use a number only if it appears in the facts or in "about us". The only other number allowed is 15, for a 15-minute talk.
 - ${contact ? "Greet the person with the exact token {{name}}, for example \"Guten Tag {{name}},\". Do not guess a gender or title." : "We have no contact person. Use a neutral greeting without a name."}
 - Each step must bring a new thought. Do not write "just following up".
@@ -74,7 +77,7 @@ ${outreach.steps.map((s, i) => `Step ${i + 1}: ${s.channel}, ${s.wait_days} days
     let messages: DraftMessage[] = [];
     let problems: string[] = [];
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const answer = await provider.complete(chat, SCHEMA);
+      const answer = await provider.complete(chat, schema(items.map((i) => i.ref)));
       cost += answer.costUsd;
       messages = (JSON.parse(answer.value) as { messages: DraftMessage[] }).messages;
       problems = checkMessages(messages, { steps: outreach.steps, items, brand, hasContact: contact !== null, companyName: lead.company_name });

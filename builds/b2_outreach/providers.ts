@@ -55,7 +55,7 @@ export function textProvider(setting: ProviderSetting, use: "draft" | "talk"): T
       const response = await post("/chat/completions", {
         model,
         messages,
-        max_tokens: use === "talk" ? 400 : 8000,
+        max_tokens: use === "talk" ? 400 : 3000,
         reasoning: use === "talk" ? { enabled: false } : { effort: "low" },
         ...(jsonSchema && {
           response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: jsonSchema } },

@@ -1,4 +1,4 @@
-import { sql } from "@/builds/b2_outreach/context";
+import { position, sql } from "@/builds/b2_outreach/context";
 import { requireStaff } from "@/shared/require-staff";
 
 type Row = {
@@ -12,12 +12,12 @@ export async function GET(request: Request) {
   const campaign = new URL(request.url).searchParams.get("campaign") ?? "";
   if (!/^[a-z0-9_-]+$/i.test(campaign)) return new Response("Bad request", { status: 400 });
   const rows = await sql()<Row[]>`
-    select v.rank::int as rank, v.score::float as score, v.company_name, k.full_name as contact, k.role_title, p.label as persona,
+    select v.place as rank, v.score::float as score, v.company_name, k.full_name as contact, k.role_title, p.label as persona,
            m.step, m.channel, m.wait_days, m.subject, m.body, core.is_approved('message', m.id, m.content_hash) as approved
       from b2_outreach.sequence s join b2_outreach.message m on m.sequence_id = s.id
-      join core.v_lead v on v.lead_id = s.lead_id join core.vocab p on p.kind = 'persona' and p.key = s.persona
+      join (select v.*, ${position()} as place from core.v_lead v) v on v.lead_id = s.lead_id join core.vocab p on p.kind = 'persona' and p.key = s.persona
       left join core.contact k on k.id = s.contact_id
-     where v.campaign_key = ${campaign} order by v.rank, v.lead_id, m.step`;
+     where v.campaign_key = ${campaign} order by v.place, m.step`;
   let text = `# Outreach sequences: ${campaign}\n\nDrafts only. Nothing was sent.\n`;
   for (const [i, r] of rows.entries()) {
     if (r.company_name !== rows[i - 1]?.company_name) {
