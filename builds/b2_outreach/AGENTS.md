@@ -12,7 +12,7 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 
 | Setting | Keys | Default |
 | --- | --- | --- |
-| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar` (`{"first_day_in":7,"working_days":10,"times":["10:00"],"closed":["12-24"]}`), `call_facts` (what the agent may say about us) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
+| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar` (`{"lead_days":2,"working_days":10,"times":["10:00"],"closed":["12-24"]}`), `call_facts` (what the agent may say about us) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
 | `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
 

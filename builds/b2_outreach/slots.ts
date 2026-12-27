@@ -2,13 +2,13 @@ import { addDays, holiday, weekday } from "./holidays";
 
 /** MOCK CALENDAR. Nobody's real diary is read: every working day in the window counts as free at every listed time. */
 export type Calendar = {
-  first_day_in: number; // days from today
-  working_days: number;
+  lead_days: number; // the first appointment is this many working days after the call
+  working_days: number; // how many days are offered from then on
   times: string[]; // "HH:MM"
   closed: string[]; // "MM-DD" every year, or "YYYY-MM-DD" once
 };
 export const DEFAULT_CALENDAR: Calendar = {
-  first_day_in: 7, working_days: 10, times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], closed: ["12-24", "12-31"],
+  lead_days: 2, working_days: 10, times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], closed: ["12-24", "12-31"],
 };
 
 const today = (timeZone: string, now: Date) => now.toLocaleDateString("en-CA", { timeZone });
@@ -17,11 +17,12 @@ const reasonClosed = (date: string, calendar: Calendar, state?: string) =>
 
 export function offerSlots(timeZone: string, calendar: Calendar, state?: string, now = new Date()): string[] {
   const slots: string[] = [];
-  const last = calendar.first_day_in + calendar.working_days * 2 + 30; // ends even if nearly every day is closed
-  for (let day = calendar.first_day_in, open = 0; open < calendar.working_days && day < last; day++) {
+  const last = (calendar.lead_days + calendar.working_days) * 2 + 30; // ends even if nearly every day is closed
+  const from = Math.max(calendar.lead_days, 1); // never today: the call is still going on
+  for (let day = 1, open = 1; open < from + calendar.working_days && day < last; day++) {
     const date = addDays(today(timeZone, now), day);
     if ([0, 6].includes(weekday(date)) || reasonClosed(date, calendar, state)) continue;
-    slots.push(...calendar.times.map((time) => zoned(date, time, timeZone)));
+    if (open >= from) slots.push(...calendar.times.map((time) => zoned(date, time, timeZone)));
     open++;
   }
   return slots;
