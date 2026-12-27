@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getT } from "@/app/language/server";
+import { loadBookings } from "@/builds/b2_outreach/booking";
+import { calendarProvider } from "@/builds/b2_outreach/calendar";
 import type { Line } from "@/builds/b2_outreach/call";
 import { grounding, listPersonas, loadLead, loadSettings, pickPersona, sql } from "@/builds/b2_outreach/context";
 import { voicesFor } from "@/builds/b2_outreach/providers";
 import { loadMessages } from "@/builds/b2_outreach/sequence";
 import { files } from "@/shared/files";
 import { testMailbox } from "@/builds/b2_outreach/test-mail";
-import { DraftOne, EditMessage, PreviewMessage, SendButton, SyncEvents } from "../../controls";
+import { BookingForm, DraftOne, EditMessage, PreviewMessage, SendButton, SyncEvents } from "../../controls";
 import css from "../../outreach.module.css";
 import { CallPanel } from "./call-panel";
 
@@ -15,7 +17,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 type CallRow = {
-  id: string; outcome: string; summary: string | null; booked_for: Date | null; started_at: Date; recording_path: string | null;
+  id: string; outcome: string; summary: string | null; booked_for: Date | null; started_at: Date; calendar: string; recording_path: string | null;
   transcript: Line[]; objections: { type: string; said: string; answer: string; resolved: boolean }[]; cost_usd: number;
 };
 
@@ -26,11 +28,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const t = await getT();
   const db = sql();
   const { lead, contact } = await loadLead(id, requested ? "consented" : null);
-  const [settings, personas, messages, [sequence], calls, events, tasks, [stage]] = await Promise.all([
+  const [settings, personas, messages, [sequence], calls, events, tasks, [stage], bookings] = await Promise.all([
     loadSettings(lead.campaign_id), listPersonas(), loadMessages(id),
     db<{ persona: string; role: string | null; brief: string | null; reader: string | null }[]>`
       select s.persona, s.role, s.brief, k.full_name as reader from b2_outreach.sequence s left join core.contact k on k.id = s.contact_id where s.lead_id = ${id}`,
-    db<CallRow[]>`select c.id, c.outcome, c.summary, c.booked_for, c.started_at, c.recording_path, c.transcript, c.objections, coalesce(r.cost_usd, 0)::float as cost_usd
+    db<CallRow[]>`select c.id, c.outcome, c.summary, c.booked_for, c.started_at, c.calendar, c.recording_path, c.transcript, c.objections, coalesce(r.cost_usd, 0)::float as cost_usd
       from b2_outreach.call c left join core.run r on r.id = c.run_id
       where c.lead_id = ${id} and c.ended_at is not null and jsonb_array_length(c.transcript) > 0 order by c.started_at desc`,
     db<{ id: string; time: Date; label: string; summary: string | null; is_simulated: boolean }[]>`
@@ -38,8 +40,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       where e.lead_id = ${id} order by e.time desc, e.id desc limit 30`,
     db<{ id: string; title: string; due_at: Date | null }[]>`select id, title, due_at from core.task where lead_id = ${id} and done_at is null order by due_at`,
     db<{ label: string }[]>`select label from core.vocab where kind = 'stage' and key = ${lead.stage}`,
+    loadBookings(id),
   ]);
   const persona = await pickPersona(sequence?.persona, contact);
+  const connected = calendarProvider(settings.providers, settings.timeZone) !== null;
   const reader = sequence?.reader ?? null; // the person the drafts greet, if any
   const known = grounding(lead);
   const show = (date: Date) => t.date(date, { timeZone: settings.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -78,10 +82,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           languages={settings.outreach.call_languages.map((key) => ({ key, voices: voicesFor(settings.providers, key, settings.outreach.call.native_voice) }))}
           request={requested ? { language: /^[a-z]{2}$/.test(requested) ? requested : undefined } : null}
           fileName={`call-${lead.campaign_key}-${lead.rank}`} />
+        <p>{connected ? t("The agent offers times that are free in our Google Calendar.") : t("No calendar is connected, so the times the agent offers are simulated.")}</p>
+        {bookings.length > 0 && <h2>{t("Appointment")}</h2>}
+        {bookings.map((b) => <BookingForm key={`${b.id}${b.status}`} campaignId={lead.campaign_id} connected={connected} booking={{
+          ...b, when: b.starts_at ? b.starts_at.toLocaleString("sv-SE", { timeZone: settings.timeZone }).slice(0, 16).replace(" ", "T") : "" }} />)}
         {calls.map((call) => (
           <article key={call.id} className={css.card}>
             <h3>{t.stored(call.outcome.replaceAll("_", " "))}{call.booked_for && `, ${show(call.booked_for)}`}</h3>
-            <small>{show(call.started_at)} · {t("cost {amount}", { amount: t.usd(call.cost_usd, 4) })}</small>
+            <small>{show(call.started_at)} · {call.calendar === "google" ? t("times checked in Google Calendar") : t("simulated times")} · {t("cost {amount}", { amount: t.usd(call.cost_usd, 4) })}</small>
             <p>{call.summary && t.stored(call.summary)}</p>
             {recordings.has(call.id) && <audio controls preload="none" src={recordings.get(call.id)} />}
             {call.objections.length > 0 && (

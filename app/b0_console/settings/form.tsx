@@ -65,6 +65,7 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         <div className={css.fields}>
           {field("Earliest appointment, in working days after the call", "lead_days", calendar.lead_days, { inputMode: "numeric" })}
           {field("Days to offer from then on", "working_days", calendar.working_days, { inputMode: "numeric" })}
+          {field("Minutes per appointment", "minutes", calendar.minutes, { inputMode: "numeric" })}
           {field("Times", "times", calendar.times.join(", "))}
           {field("Closed days", "closed", calendar.closed.join(", "))}
         </div>

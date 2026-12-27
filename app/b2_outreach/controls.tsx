@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useT } from "@/app/language/client";
 import type { Text } from "@/app/language";
-import { draft, edit, listLeadsToDraft, send, sendTest, syncEvents } from "./actions";
+import { cancelAppointment, draft, edit, listLeadsToDraft, saveAppointment, send, sendTest, syncEvents } from "./actions";
 import css from "./outreach.module.css";
 
 /** Picks up approvals and new inbound leads whenever the page is opened. */
@@ -166,6 +166,37 @@ export function SendButton({ leadId, ready, sent }: { leadId: string; ready: boo
       {!ready && <span>{t("Locked until every message is approved")}</span>}
       {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
     </div>
+  );
+}
+
+export function BookingForm({ booking: b, campaignId, connected }: {
+  booking: { id: string; kind: string; when: string; people: number | null; food_wishes: string | null; notes: string | null; status: string; calendar_url: string | null };
+  campaignId: string; connected: boolean;
+}) {
+  const t = useT();
+  const { busy, error, run } = useAction();
+  return (
+    <form className={`${css.card} ${css.edit}`} onSubmit={(e) => {
+      e.preventDefault();
+      const data = new FormData(e.currentTarget);
+      run(() => saveAppointment(b.id, campaignId, data));
+    }}>
+      <h3>{b.status === "booked" ? t("Booked") : t("Please check: this time is a wish and not confirmed yet")}</h3>
+      <div className={css.fields}>
+        <label>{t("Kind")} <select name="kind" defaultValue={b.kind}><option value="tasting">{t("Tasting")}</option><option value="demo">{t("Demo")}</option></select></label>
+        <label>{t("Date and time")} <input type="datetime-local" name="starts_at" defaultValue={b.when} required /></label>
+        <label>{t("People")} <input name="people" inputMode="numeric" defaultValue={b.people ?? ""} /></label>
+      </div>
+      <label>{t("Food wishes")} <input name="food_wishes" defaultValue={b.food_wishes ?? ""} /></label>
+      <label>{t("Notes")} <textarea name="notes" rows={2} defaultValue={b.notes ?? ""} /></label>
+      <div className={css.bar}>
+        <button className={css.primary} disabled={busy}>{b.status === "booked" ? t("Save changes") : t("Confirm appointment")}</button>
+        <button type="button" className={css.quiet} disabled={busy} onClick={() => run(() => cancelAppointment(b.id))}>{t("Cancel appointment")}</button>
+        {b.calendar_url && <a href={b.calendar_url} target="_blank" rel="noreferrer">{t("Open in Google Calendar")}</a>}
+      </div>
+      <p><small>{connected ? t("Saving also updates our own Google Calendar. The company gets no invitation.") : t("No calendar is connected, so this appointment is only saved here.")}</small></p>
+      {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
+    </form>
   );
 }
 

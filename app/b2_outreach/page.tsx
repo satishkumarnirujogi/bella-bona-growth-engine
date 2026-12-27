@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getT } from "@/app/language/server";
+import { calendarProvider } from "@/builds/b2_outreach/calendar";
 import { loadSettings, position, sql } from "@/builds/b2_outreach/context";
 import { listCallRequests } from "@/builds/b2_outreach/requests";
 import { testMailbox } from "@/builds/b2_outreach/test-mail";
@@ -35,6 +36,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const settings = await loadSettings(campaign.id);
   const requests = await listCallRequests(campaign.id, settings);
   const mailbox = testMailbox();
+  const calendar = calendarProvider(settings.providers, settings.timeZone) !== null;
   const { linkedin } = settings.outreach;
   const show = (date: Date) => t.date(date, { ...WHEN, timeZone: settings.timeZone });
   const top = rows.filter((r) => r.score !== null && r.rank <= campaign.top_n);
@@ -57,6 +59,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             <h3>{t("Company email")} <span className={mailbox ? css.approved : css.pending}>{mailbox ? t("connected") : t("not connected")}</span></h3>
             <p>{mailbox ?? t("No mailbox is set up in Vercel.")}</p>
             <p>{t("Sends test emails to this address only. Real sending would use the company's Microsoft 365 mailbox, once Bella&Bona agrees.")}</p>
+          </article>
+          <article className={css.card}>
+            <h3>{t("Google Calendar")} <span className={calendar ? css.approved : css.pending}>{calendar ? t("connected") : t("not connected")}</span></h3>
+            <p>{calendar ? t("The agent offers times that are free there, and bookings are saved there. The company gets no invitation.")
+              : t("The agent offers simulated times, and bookings are only saved in this app.")}</p>
           </article>
           <article className={css.card}>
             <h3>LinkedIn <span className={css.pending}>{t("sent by hand")}</span></h3>
