@@ -14,7 +14,7 @@ const LABEL: Record<Exclude<State, "idle">, Text> = {
 };
 
 export function CallPanel(props: {
-  leadId: string; persona: string; personas: { key: string; label: string }[]; languages: string[]; voices: { key: string; label: string }[]; fileName: string;
+  leadId: string; persona: string; personas: { key: string; label: string }[]; languages: { key: string; voices: { key: string; label: string }[] }[]; fileName: string;
 }) {
   const t = useT();
   const router = useRouter();
@@ -22,9 +22,11 @@ export function CallPanel(props: {
   const [lines, setLines] = useState<{ who: "Agent" | "You"; text: string }[]>([]);
   const [error, setError] = useState<string>();
   const [download, setDownload] = useState<{ url: string; name: string }>();
-  const [language, setLanguage] = useState(props.languages[0]);
+  const [language, setLanguage] = useState(props.languages[0].key);
   const [persona, setPersona] = useState(props.persona);
-  const [voice, setVoice] = useState(props.voices[0].key);
+  const [picked, setVoice] = useState<string>();
+  const { voices } = props.languages.find((l) => l.key === language)!;
+  const voice = (voices.find((v) => v.key === picked) ?? voices[0]).key; // a voice that does not speak the language drops out
   const [microphone, setMicrophone] = useState(true);
   const audio = useRef<CallAudio>(null);
   const live = useRef<{ id: string; lines: number; over: boolean }>(null);
@@ -113,14 +115,14 @@ export function CallPanel(props: {
     <div className={css.call}>
       {state === "idle" && (
         <div className={css.bar}>
-          <label>{t("Language")} <select value={language} onChange={(e) => setLanguage(e.target.value)}>
-            {props.languages.map((l) => <option key={l} value={l}>{new Intl.DisplayNames(t.lang, { type: "language" }).of(l.split("-")[0])}</option>)}
+          <label>{t("Call language")} <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+            {props.languages.map(({ key }) => <option key={key} value={key}>{new Intl.DisplayNames(t.lang, { type: "language" }).of(key.split("-")[0])}</option>)}
           </select></label>
           <label>{t("You are")} <select value={persona} onChange={(e) => setPersona(e.target.value)}>
             {props.personas.map((p) => <option key={p.key} value={p.key}>{t.stored(p.label)}</option>)}
           </select></label>
           <label>{t("Voice")} <select value={voice} onChange={(e) => setVoice(e.target.value)}>
-            {props.voices.map((v) => <option key={v.key} value={v.key}>{t.stored(v.label)}</option>)}
+            {voices.map((v) => <option key={v.key} value={v.key}>{t.stored(v.label)}</option>)}
           </select></label>
           <label><input type="checkbox" checked={microphone} onChange={(e) => setMicrophone(e.target.checked)} /> {t("Use my microphone")}</label>
           <button className={css.primary} onClick={start}>{t("Start call")}</button>

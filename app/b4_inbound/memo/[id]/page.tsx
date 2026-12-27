@@ -66,7 +66,7 @@ export default async function Page({ params, searchParams }: PageProps<"/b4_inbo
         <h2>{m.calculation}</h2>
         <ul>{t.assumptionList(rule).map((line) => <li key={line}>{line}</li>)}</ul>
         <p>{m.sources}: {rule.sources.map((s, i) => <span key={s.url}>{i > 0 && "; "}<a href={s.url}>{s.label}</a></span>)}</p>
-        <p>{t.prototype}</p>
+        <p>{t.notice}</p>
       </section>
     </main>
   );

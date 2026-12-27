@@ -14,7 +14,7 @@
 .top, .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; color: var(--soft); font-size: 0.9rem; }
 .top { margin-bottom: clamp(1.5rem, 5vw, 3.5rem); }
 .top p, .foot p { margin: 0; }
-.foot { margin-top: 2.5rem; }
+.foot { margin-top: 2.5rem; font-size: 0.8rem; }
 .intro { font-size: 1.15rem; max-width: 40rem; margin: 1rem 0 2rem; }
 
 .calculator { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }

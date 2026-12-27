@@ -2,7 +2,7 @@ import "server-only";
 import { files } from "@/shared/files";
 import type { ChatMessage, FileData } from "@/shared/ports";
 import { describe, grounding, loadLead, loadSettings, pickPersona, sql } from "./context";
-import { speechProvider, textProvider, transcriptionProvider } from "./providers";
+import { speechProvider, textProvider, transcriptionProvider, voicesFor } from "./providers";
 import { offerSlots, sayTime } from "./slots";
 
 export type Line = { role: "agent" | "prospect"; text: string; at: string };
@@ -21,8 +21,9 @@ const HANG_UP = "[END]";
 export async function startCall(leadId: string, options: { language: string; persona: string; voice: string }): Promise<string> {
   const db = sql();
   const { lead, contact } = await loadLead(leadId);
-  const { outreach, timeZone } = await loadSettings(lead.campaign_id);
+  const { outreach, providers, timeZone } = await loadSettings(lead.campaign_id);
   if (!outreach.call_languages.includes(options.language)) throw new Error("This call language is not set up");
+  if (!voicesFor(providers, options.language).some((v) => v.key === options.voice)) throw new Error("This voice does not speak the call language");
   const persona = await pickPersona(options.persona, contact);
   return db.begin(async (tx) => {
     // A call that was left open without hanging up is closed, so that it does not look as if it were still running.
@@ -72,7 +73,7 @@ export async function* takeTurn(callId: string, lines: number, input: FileData |
     transcript.push({ role: "prospect", text: heard, at: new Date().toISOString() });
   }
 
-  const system = `You are the voice of Bella&Bona on a phone call in ${call.language}. You are an AI assistant and you say so. This is a rehearsal, a colleague plays the prospect; stay in your role.
+  const system = `You are the voice of Bella&Bona on a phone call. Speak only ${new Intl.DisplayNames("en", { type: "language" }).of(call.language)}, even where the notes below are in another language. You are an AI assistant and you say so. This is a rehearsal, a colleague plays the prospect; stay in your role.
 
 You call ${lead.company_name}. You speak with: ${persona.label}, who cares about ${persona.cares_about.join(", ")}.
 
@@ -202,7 +203,8 @@ export async function finishCall(callId: string): Promise<void> {
   let bookedFor = result.outcome.endsWith("_booked") && result.slot ? call.slots[result.slot - 1] ?? null : null;
   if (result.outcome.endsWith("_booked") && !bookedFor) { result.outcome = "callback"; bookedFor = null; }
   const names = contact ? [contact.full_name, contact.full_name.split(" ").at(-1)!] : [];
-  const clean = (text: string) => names.reduce((t, name) => t.replaceAll(name, "the contact"), text);
+  const clean = (text: string) => names.reduce((t, name) =>
+    t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "gu"), "the contact"), text);
   const summary = clean(result.summary);
   const nextStep = clean(result.next_step);
   const { stage, label } = OUTCOMES[result.outcome];

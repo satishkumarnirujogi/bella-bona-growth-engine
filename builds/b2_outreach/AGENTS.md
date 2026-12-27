@@ -23,7 +23,7 @@ A campaign may set `time_zone` in its config (default `Europe/Berlin`). A new pe
 ## What is simulated
 
 - Sending: "Simulate sending" only marks approved messages. No code here can send.
-- The call: it runs in the browser with a person playing the prospect. No phone line is attached.
+- The call: it runs in the browser with a person playing the prospect. No phone line is attached. The voices and the languages they speak are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
 - The calendar: `slots.ts` makes up free times.
 
 `check.ts` rejects drafts with numbers, links or facts that are not in the data. It cannot catch every wrong claim, so a person approves each message.
