@@ -7,16 +7,33 @@ Turns one `core.campaign` row into a ranked list of companies.
 3. **Check.** For each company it reads the website, legal notice, career pages and news. A model picks out facts with a word-for-word quote. Code drops any fact whose quote is not in the source. Buying signals get a second, stricter model check against the rules in `b1_leads.signal_rule`.
 4. **Score.** `scoring.ts` gives 0 to 100 points and a reason for each part. It uses saved data only, so weights can be changed and tried for free ("Score again").
 
+## Batches
+
+Every search for new companies is a batch (`b1_leads.batch`, one per `core.run` of kind `find_leads`) with a number, date, source, keywords and credits. A name that is already known, by website first and then by name, is only counted. Names a batch had no credits left for wait, and the next batch checks them. Each lead's `core.lead.origin` holds `batch` and `batch_at` for other builds.
+
+- Your own keywords and search terms always run, for up to half of the credits. The standard terms run only while fewer than three times as many companies wait as the batch should check.
+- The credit limit is never exceeded: a call that could go over it is refused, and the company goes back to waiting. Only two people pressing "Continue" on the same batch at once could exceed it slightly.
+- "Check known companies again" is a separate run (`check_again`), those not checked for longest first.
+
+## Where names come from
+
+`b1_leads.source` lists the sources. Firecrawl searches the web. Dealfront and Cognism are company databases (`databases.ts`), written from their public documentation and not yet tried with a real account. Any other tool works through a CSV export ("+ Add a source"). Whatever the source, each company is then checked on public pages, which uses Firecrawl credits.
+
+Keys for Dealfront and Cognism are entered under `/b1_leads/connections`, tested, and stored encrypted in `b1_leads.connection`. The encryption key comes from the password in `DATABASE_URL_B1_LEADS`, so after changing that password the services have to be connected again.
+
+`german-towns.json` has 2,492 German towns of 5,000 people or more, with position and postcode area. Places and people: GeoNames (CC BY 4.0), some figures are old. Postcodes: OpenStreetMap contributors (ODbL), through suche-postleitzahl.org. A city picked for the first time becomes a `core.campaign` row with its larger neighbours within 25 km.
+
 Companies that do not fit stay in `b1_leads.candidate` with the reason.
 
 | Run it | How |
 | --- | --- |
 | Only new job ads | `npm run leads -w builds/b1_leads -- hiring nuremberg` reads the career pages of the ranked companies, without web searches |
 | General email addresses | `npm run leads -w builds/b1_leads -- emails nuremberg` takes them from the pages already saved, for free. A normal run does this too |
-| By click | `/b1_leads`, "Find and rank companies" |
-| From a terminal | `npm run leads -w builds/b1_leads -- run nuremberg` |
-| On a schedule | `POST /b1_leads/run?campaign=nuremberg&every_days=7` every few minutes, with the console password (basic auth). Not set up yet. |
-| For another city | Add a `core.campaign` row and run it |
+| By click | `/b1_leads`, "New batch" |
+| From a terminal | `npm run leads -w builds/b1_leads -- run nuremberg 8 100 software, insurance` (companies, credits, keywords; all optional) |
+| Known companies again | `npm run leads -w builds/b1_leads -- again nuremberg 8 100` |
+| On a schedule | `POST /b1_leads/run?campaign=nuremberg&every_days=7&companies=8&credits=100` every few minutes, with the console password (basic auth). Not set up yet. |
+| For another city | Pick it in the "New batch" form, or add a `core.campaign` row |
 
 Campaign `config` keys it reads: `nearby_towns`, `radius_km`, `city_aliases`, `postcode_prefixes` (such as `["90","91"]`, because town names repeat), `target_leads` (60), `max_companies` (160).
 Extra keys in the `icp` setting: `hq_share` (0.4), `group_min` (2500), `signal_max_age_days` (540), `persona_order`.

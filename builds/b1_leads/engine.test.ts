@@ -1,17 +1,23 @@
 // Needs the scratch database from `npm run db:local`. All companies here are fictional and no network is used.
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, beforeEach, test } from "node:test";
 import postgres from "postgres";
 import { leadsCsv } from "./csv";
-import { rescore, startRun, step } from "./engine";
+import { campaignOf, cityConfig, cityLabels, listBatches, addSource } from "./batches";
+import { connect, disconnect, seal, unseal } from "./connections";
+import { endRun, rescore, startCheckAgain, startRun, step } from "./engine";
 import { companyKey, findAddress, generalEmail, htmlToPage, linkedinPage, names, numbersIn, quoted } from "./evidence";
-import { disallowed, ProviderError, type Providers } from "./providers";
+import { disallowed, Meter, ProviderError, type Providers } from "./providers";
 import { score } from "./scoring";
+import { parseCompanies } from "./upload";
 import { applyView, parseView } from "./view";
 
 const base = "localhost:5432/bb_scratch";
+process.env.DATABASE_URL_B1_LEADS ??= `postgresql://b1_leads:local@${base}`;
 const sql = postgres(process.env.DATABASE_URL_B1_LEADS ?? `postgresql://b1_leads:local@${base}`, { max: 3 });
 const consoleSql = postgres(process.env.DATABASE_URL_B0_CONSOLE ?? `postgresql://b0_console:local@${base}`, { max: 1 });
+// Pages and searches are kept for a week, which would hide what a second test run does.
+beforeEach(async () => { await sql`delete from b1_leads.page_cache where url like '%.example/%'`; await sql`delete from b1_leads.search_hit where query like '%Teststadt%'`; });
 after(async () => { await sql.end(); await consoleSql.end(); });
 
 test("evidence helpers", () => {
@@ -145,19 +151,104 @@ test("a new city runs from its campaign row alone, and unsupported claims are dr
   const [{ cost_usd, stats }] = await sql`select cost_usd::float, stats from core.run where id = ${run}`;
   assert.ok(cost_usd > 0 && stats.searches > 0 && stats.leads === 1);
 
-  await go(); // again: no duplicates, no second event while the score is the same
+  // A new batch does not check known companies again: no company search, no page, no model call about them.
+  const second = await go();
+  const [{ stats: later }] = await sql`select stats from core.run where id = ${second}`;
+  assert.equal(later.known, 2);
+  const batches = await listBatches(sql, (await sql`select id from core.campaign where key = ${key}`)[0].id);
+  assert.deepEqual(batches.map((b) => [b.number, b.found, b.kept, b.rejected]), [[2, 0, 0, 0], [1, 2, 1, 1]]);
+  assert.equal(lead.origin?.batch ?? (await sql`select origin from core.lead where id = ${lead.lead_id}`)[0].origin.batch, 1);
+
+  const again = async () => {
+    const run = await startCheckAgain(sql, key);
+    for (let i = 0; i < 20; i++) if ((await step(sql, run, () => fakes(city))).done) return;
+    assert.fail("check did not finish");
+  };
+  await again(); // no duplicates, no second event while the score is the same
   assert.equal((await sql`select count(*)::int as n from core.v_lead where campaign_key = ${key}`)[0].n, 1);
   assert.equal((await sql`select count(*)::int as n from core.event where lead_id = ${lead.lead_id} and type = 'lead.scored'`)[0].n, 1);
 
   await consoleSql`insert into core.setting (campaign_id, key, value) select id, 'scoring', '{"industry_fit":0}' from core.campaign where key = ${key}`;
   assert.equal(await rescore(sql, key), 1);
-  const [again] = await sql`select score::float from core.v_lead where campaign_key = ${key}`;
-  assert.equal(again.score, Number(lead.score) - 15);
+  const [rescored] = await sql`select score::float from core.v_lead where campaign_key = ${key}`;
+  assert.equal(rescored.score, Number(lead.score) - 15);
   assert.match(await leadsCsv(sql, key), /Alpha Test GmbH/);
 
   // Same town name, wrong postcode: a lead saved earlier leaves the list.
   await consoleSql`update core.campaign set config = config || '{"postcode_prefixes":["12"]}' where key = ${key}`;
-  await go();
+  await again();
   assert.equal((await sql`select score from core.v_lead where campaign_key = ${key}`)[0].score, null);
   assert.equal(await leadsCsv(sql, key), "");
+});
+
+test("credits: a batch never goes over its limit and leaves the rest waiting", async () => {
+  const key = `credits-${Date.now()}`, city = "Teststadt";
+  await consoleSql`insert into core.campaign (key, city) values (${key}, ${city})`;
+  let spent = 0;
+  const priced = (meter: Meter): Providers => {
+    const f = fakes(city);
+    const pay = <T>(n: number, call: () => Promise<T>) => meter.use(n, async () => { spent += n; return { value: await call(), credits: n }; });
+    return { ...f, search: { search: (q, l) => pay(2, () => f.search.search(q, l)) }, pages: { read: (u) => pay(1, () => f.pages.read(u)) } };
+  };
+  const run = await startRun(sql, key, { companies: 5, credits: 24, keywords: "software, insurance", terms: [] });
+  let last = "";
+  for (let i = 0; i < 50; i++) { const p = await step(sql, run, (_s, _c, meter) => priced(meter)); last = p.message; if (p.done) break; }
+  const [{ status, stats, cursor }] = await sql`select status, stats, cursor from core.run where id = ${run}`;
+  assert.equal(status, "done", last);
+  assert.ok(spent > 0 && spent <= 24, `spent ${spent}`);
+  assert.equal(stats.credits, spent, "what the batch reports is what was spent");
+  assert.deepEqual(cursor.tasks.map((t: any) => t.query)[0], "Teststadt Unternehmen software Mitarbeiter");
+  const [{ n }] = await sql`select count(*)::int as n from b1_leads.candidate c join core.campaign k on k.id = c.campaign_id where k.key = ${key} and status = 'working'`;
+  assert.equal(n, 0);
+});
+
+test("a file and a database add only new companies, matched by website first", async () => {
+  const key = `sources-${Date.now()}`, city = "Teststadt";
+  await consoleSql`insert into core.campaign (key, city) values (${key}, ${city})`;
+  const source = await addSource(sql, `Tool ${Date.now()}`);
+  await assert.rejects(startRun(sql, key, { source }), /names no companies/);
+  await startRun(sql, key, { source, companies: 1, credits: 50, rows: parseCompanies("Firma;Webseite\n\"Alpha; Test GmbH\";https://www.alpha.example/de\nAlpha Holding;alpha.example\nBeta Test GmbH;\n") });
+  const names = async () => (await sql`select name, domain, status from b1_leads.candidate c join core.campaign k on k.id = c.campaign_id where k.key = ${key} order by name`).map((c) => [c.name, c.domain, c.status]);
+  assert.deepEqual(await names(), [["Alpha; Test GmbH", "alpha.example", "new"], ["Beta Test GmbH", null, "new"]]);
+  await endRun(sql, key);
+
+  await disconnect(sql, "dealfront");
+  await assert.rejects(startRun(sql, key, { source: "dealfront" }), /not connected/);
+  const seen: any[] = [];
+  const database = () => ({
+    check: async () => ({ api_key: "secret-1234", account_id: "7" }),
+    companies: async (q: any) => { seen.push(q); return q.cursor ? { companies: [{ name: "Delta AG", domain: "delta.example", employees: "501-1.000" }] } : { next: "p2", companies: [{ name: "Alpha renamed", domain: "alpha.example", employees: "101-500" }, { name: "Tiny GmbH", domain: null, employees: "1-10" }] }; },
+  });
+  await connect(sql, "dealfront", { api_key: "secret-1234" }, database);
+  const [{ secret, hint }] = await sql`select secret, hint from b1_leads.connection where source = 'dealfront'`;
+  assert.equal(hint, "1234");
+  assert.ok(!Buffer.from(secret, "base64").toString("latin1").includes("secret"));
+  const run = await startRun(sql, key, { source: "dealfront", companies: 1, credits: 50, keywords: "it" });
+  await step(sql, run, () => ({ ...fakes(city), companies: database }));
+  assert.deepEqual((await names()).map((n) => n[0]), ["Alpha; Test GmbH", "Beta Test GmbH", "Delta AG"]);
+  assert.deepEqual([seen.length, seen[0].keywords, seen[0].known], [2, ["it"], ["alpha.example"]]);
+  await endRun(sql, key);
+  await disconnect(sql, "dealfront");
+});
+
+test("stored keys open only for their own source", () => {
+  const sealed = seal({ api_key: "abc" }, "dealfront");
+  assert.deepEqual(unseal(sealed, "dealfront"), { api_key: "abc" });
+  assert.throws(() => unseal(sealed, "cognism"));
+});
+
+test("exported lists: titles, separators and quotes", () => {
+  assert.deepEqual(parseCompanies('\ufeffRank,Company Name,Website\r\n1,"Muster, Söhne ""M""",http://www.muster.example/x\r\n2,,\r\n'), [{ name: 'Muster, Söhne "M"', domain: "muster.example" }]);
+  assert.deepEqual(parseCompanies("a\tb\n1\t2"), []);
+});
+
+test("any German city can be chosen, and Nuremberg is not added twice", async () => {
+  assert.ok(cityLabels.length > 2000 && cityLabels.includes("Nürnberg") && new Set(cityLabels).size === cityLabels.length);
+  const nuremberg = cityConfig("Nürnberg")!;
+  assert.ok(["Fürth", "Erlangen", "Schwabach"].every((t) => nuremberg.config.nearby_towns.includes(t)) && nuremberg.config.postcode_prefixes.includes("90"));
+  assert.equal(cityConfig("Atlantis"), null);
+  await assert.rejects(campaignOf(sql, "Atlantis"), /from the list/);
+  const key = await campaignOf(sql, "Würzburg");
+  assert.equal(await campaignOf(sql, "Würzburg"), key);
+  assert.equal(key, "wuerzburg");
 });

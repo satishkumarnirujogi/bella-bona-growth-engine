@@ -39,6 +39,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <div>
           <h1>{lead.company_name}</h1>
           <p className={css.muted}>{[lead.industry && t.stored(lead.industry), lead.city, lead.score !== null && `${t("Score")} ${t.number(lead.score)} (${t("rank {n}", { n: lead.rank })})`].filter(Boolean).join(" · ")}</p>
+          {lead.origin.batch && lead.origin.batch_at && (
+            <p className={css.muted}>{t("Found in batch {n}, {date}", { n: lead.origin.batch, date: t.date(new Date(lead.origin.batch_at), { timeZone: TIME_ZONE, day: "numeric", month: "short", year: "numeric" }) })}</p>
+          )}
         </div>
         <StagePicker leadId={id} stage={lead.stage} stages={stages.map((s) => ({ key: s.key, label: t.stored(s.label) }))} />
       </header>
