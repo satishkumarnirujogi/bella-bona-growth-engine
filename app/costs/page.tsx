@@ -5,6 +5,7 @@ import { TIME_ZONE } from "@/builds/b0_console/companies";
 import { requireStaff } from "@/shared/require-staff";
 import { Columns, Print, type Column } from "./chart";
 import { AREAS, CREDIT_PLAN, creditPrice, loadCosts, PLAN } from "./load";
+import { List, type Cell, type Row } from "./list";
 import css from "./costs.module.css";
 
 export const dynamic = "force-dynamic";
@@ -37,8 +38,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   });
   const recent = searches.slice(-SEARCHES_SHOWN);
   const searchColumns = recent.map((s, i): Column => ({
-    key: `${s.batch}-${s.query}`, label: String(i + 1), title: s.query, parts: [s.ai, creditPrice(s.credits)], value: usd(s.total, 3), notes: [...split(s.ai, s.credits), t("{n} new names", { n: s.found })],
+    key: `${s.batch}-${s.query}`, label: String(searches.length - recent.length + i + 1), title: s.query, parts: [s.ai, creditPrice(s.credits)], value: usd(s.total, 3), notes: [...split(s.ai, s.credits), t("{n} new names", { n: s.found })],
   }));
+  const count = (n: number | null): Cell => ({ value: n, text: n === null ? "–" : t.number(n) });
+  const money = (n: number | null): Cell => ({ value: n, text: cents(n) });
+  const batchName = (n: number | null): Cell => ({ value: n, text: n === null ? "–" : t("Batch {n}", { n }) });
+  const batchRows = batches.map((b): Row => ({ key: b.run_id, cells: [
+    { ...batchName(b.number), href: `/b1_leads/batches/${encodeURIComponent(city.key)}/${b.number}`, note: b.keywords }, { value: b.started_at.getTime(), text: date(b.started_at) },
+    count(b.searches), { value: b.credits, text: `${b.estimated ? "≈ " : ""}${t.number(b.credits)}` }, money(b.ai), money(b.total), count(b.kept), money(b.perCompany)] }));
+  const searchRows = searches.map((s, i): Row => ({ key: String(i), cells: [
+    count(i + 1), { value: s.query, text: s.query }, batchName(s.batch), count(s.credits), money(s.ai), money(s.total), count(s.found)] }));
+  const difference = (n: number | null): Cell => (n === null ? { value: null, text: t("Batch average"), tag: true }
+    : { value: n, text: Math.abs(n) < 0.0005 ? cents(0) : `${n > 0 ? "+" : ""}${cents(n)}` });
+  const companyRows = companies.map((c): Row => ({ key: `${c.run_id}-${c.name}`, cells: [
+    { value: c.name, text: c.name, href: c.lead_id ? `/b0_console/companies/${c.lead_id}` : undefined }, batchName(c.batch), count(c.credits), money(c.own), money(c.total), difference(c.difference)] }));
   const most = Math.max(...areas.map((a) => a.total), 0);
 
   return (
@@ -96,45 +109,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
 
       <section className={css.card}>
         <h2>{t("Batches")}</h2>
-        <div className={css.scroll}><table>
-          <thead><tr><th>{t("Lead batch")}</th><th>{t("Date")}</th><th className={css.number}>{t("Searches")}</th><th className={css.number}>{t("Credits")}</th><th className={css.number}>{t("AI cost")}</th><th className={css.number}>{t("Total")}</th><th className={css.number}>{t("Companies kept")}</th><th className={css.number}>{t("Per company")}</th></tr></thead>
-          <tbody>{batches.map((b) => (
-            <tr key={b.run_id}>
-              <td><Link href={`/b1_leads/batches/${encodeURIComponent(city.key)}/${b.number}`}>{t("Batch {n}", { n: b.number })}</Link> {b.keywords && <span className={css.muted}>{b.keywords}</span>}</td>
-              <td>{date(b.started_at)}</td><td className={css.number}>{t.number(b.searches)}</td><td className={css.number}>{b.estimated && "≈ "}{t.number(b.credits)}</td>
-              <td className={css.number}>{cents(b.ai)}</td><td className={css.number}>{cents(b.total)}</td><td className={css.number}>{b.kept}</td><td className={css.number}>{cents(b.perCompany)}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
+        <List title={t("Batches")} search={t("Search by batch or keyword")} rows={batchRows} fields={[
+          { label: t("Lead batch"), filter: "search" }, { label: t("Date"), filter: "pick" }, { label: t("Searches"), filter: "number" }, { label: t("Credits"), filter: "number" },
+          { label: t("AI cost"), filter: "number" }, { label: t("Total"), filter: "number" }, { label: t("Companies kept"), filter: "number" }, { label: t("Per company"), filter: "number" }]} />
       </section>
 
       <section className={`${css.card} ${css.long}`}>
         <h2>{t("Each search")}</h2>
         {!searches.length ? <p>{t("Recorded from the next batch on. For earlier batches only the total was saved.")}</p> : <>
-          <p className={css.muted}>{searches.length > recent.length ? t("The last {n} searches. The Excel file has all of them.", { n: recent.length }) : t("Every search for company names, in the order they ran")}</p>
+          <p className={css.muted}>{searches.length > recent.length ? t("The chart shows the last {n} searches. The list has all of them.", { n: recent.length }) : t("Every search for company names, in the order they ran")}</p>
           <Columns name={t("Each search")} columns={searchColumns} parts={parts} format={{ ...format, digits: 3 }} />
-          <div className={css.scroll}><table>
-            <thead><tr><th>{t("Search")}</th><th>{t("Lead batch")}</th><th className={css.number}>{t("Credits")}</th><th className={css.number}>{t("AI cost")}</th><th className={css.number}>{t("Total")}</th><th className={css.number}>{t("New names")}</th></tr></thead>
-            <tbody>{recent.map((s, i) => (
-              <tr key={i}><td>{i + 1}. {s.query}</td><td>{s.batch ?? "–"}</td><td className={css.number}>{t.number(s.credits)}</td><td className={css.number}>{cents(s.ai)}</td><td className={css.number}>{cents(s.total)}</td><td className={css.number}>{s.found}</td></tr>
-            ))}</tbody>
-          </table></div>
+          <List title={t("Each search")} search={t("Search the searches")} rows={searchRows} fields={[
+            { label: t("No."), filter: "number" }, { label: t("Search"), filter: "search" }, { label: t("Lead batch"), filter: "pick" }, { label: t("Credits"), filter: "number" },
+            { label: t("AI cost"), filter: "number" }, { label: t("Total"), filter: "number" }, { label: t("New names"), filter: "number" }]} />
         </>}
       </section>
 
       <section className={`${css.card} ${css.long}`}>
         <h2>{t("Each company")}</h2>
         <p className={css.muted}>{t("The cost of checking the company, plus an equal share of the searches and of the companies that were turned down. Where only the total of the batch was saved, the average is shown.")}</p>
-        <div className={css.scroll}><table>
-          <thead><tr><th>{t("Company")}</th><th>{t("Lead batch")}</th><th className={css.number}>{t("Credits for the check")}</th><th className={css.number}>{t("Cost of the check")}</th><th className={css.number}>{t("Total")}</th><th className={css.number}>{t("Against the average")}</th></tr></thead>
-          <tbody>{companies.map((c) => (
-            <tr key={`${c.run_id}-${c.name}`}>
-              <td>{c.lead_id ? <Link href={`/b0_console/companies/${c.lead_id}`}>{c.name}</Link> : c.name}</td><td>{c.batch}</td>
-              <td className={css.number}>{c.credits === null ? "–" : t.number(c.credits)}</td><td className={css.number}>{cents(c.own)}</td><td className={css.number}>{cents(c.total)}</td>
-              <td className={css.number}>{c.difference === null ? <span className={css.tag}>{t("Batch average")}</span> : Math.abs(c.difference) < 0.0005 ? cents(0) : `${c.difference > 0 ? "+" : ""}${cents(c.difference)}`}</td>
-            </tr>
-          ))}</tbody>
-        </table></div>
+        <List title={t("Each company")} search={t("Search by company name")} rows={companyRows} fields={[
+          { label: t("Company"), filter: "search" }, { label: t("Lead batch"), filter: "pick" }, { label: t("Credits for the check"), filter: "number" }, { label: t("Cost of the check"), filter: "number" },
+          { label: t("Total"), filter: "number" }, { label: t("Against the average"), filter: "number" }]} />
       </section>
     </main>
   );

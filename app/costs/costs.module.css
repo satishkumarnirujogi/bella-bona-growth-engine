@@ -15,7 +15,35 @@
 .card > p { margin: 0 0 0.75rem; }
 .scroll { overflow-x: auto; }
 .scroll td, .scroll th { white-space: nowrap; }
-.scroll td:first-child { white-space: normal; min-width: 12rem; }
+.scroll td:first-child { white-space: normal; }
+.sort { display: inline-flex; align-items: center; gap: 0.3rem; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font-size: inherit; white-space: nowrap; }
+.sort:hover:not(:disabled) { background: none; color: var(--ink); text-decoration: underline; }
+.sort span { opacity: 0.45; }
+th[aria-sort] .sort { color: var(--ink); }
+th[aria-sort] .sort span { opacity: 1; }
+.more { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.9rem; }
+.quiet { composes: quiet from global; }
+
+.search { display: block; width: min(20rem, 100%); margin-bottom: 0.5rem; }
+.inside .search { width: 16rem; margin: 0; }
+
+.window { width: min(72rem, calc(100vw - 3rem)); max-width: none; max-height: calc(100dvh - 5rem); padding: 0; border: 0; border-radius: var(--radius); overflow: hidden; }
+.window::backdrop { background: rgb(4 48 32 / 45%); }
+.window[open] { display: flex; }
+:root:has(.window[open]) { overflow: hidden; }
+.inside { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.inside header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 1.1rem 1.4rem; }
+.inside h2 { margin: 0; }
+.inside header button:last-child { margin-left: auto; }
+.all { flex: 1; min-height: 14rem; overflow: auto; overscroll-behavior: contain; padding: 0 1.4rem 1.2rem; }
+.all thead { position: sticky; top: 0; z-index: 1; background: #fff; box-shadow: 0 1px 0 var(--line); }
+.all thead tr:hover { background: none; }
+.all thead th { border: 0; }
+.all td { white-space: nowrap; }
+.filters th { padding-top: 0; }
+.filters input, .filters select { width: 100%; min-width: 6rem; min-height: 2.1rem; padding: 0.25rem 0.6rem; font-size: 0.85rem; }
+.filters .number input { text-align: right; }
+@media screen { .short tbody tr:nth-child(n + 5) { display: none; } }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
 .tag { composes: tag from global; }
 
@@ -50,10 +78,12 @@
 .bars dd { margin: 0; height: 10px; }
 .bars dd i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: #0f7d57; }
 
+@media (max-width: 40rem) { .inside .search { order: 1; width: 100%; } }
+
 @media print {
   @page { size: A4 landscape; margin: 12mm; }
   .page { padding: 0; font-size: 10pt; }
-  .actions, .cities { display: none; }
+  .actions, .cities, .more, .window[open], .sort span, .search:placeholder-shown { display: none; }
   .card, .tile, .chart { break-inside: avoid; }
   .long { break-inside: auto; }
   .scroll { overflow: visible; }
