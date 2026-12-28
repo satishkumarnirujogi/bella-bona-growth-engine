@@ -4,7 +4,7 @@ import { BLOCKED, blocked } from "@/shared/do-not-contact";
 
 /** Why a draft was written, taken from the facts it says it used. "gone" means that our data no longer holds it. */
 export type Reason = { kind: "news" | "fact" | "basic" | "gone"; label: string; value: string | number | boolean | null; is_estimate: boolean; source_url: string | null; seen: string | null };
-export type Pending = { id: string; subject_type: string; title: string; preview: Record<string, unknown>; reasons: Reason[] };
+export type Pending = { id: string; subject_type: string; subject_id: string; title: string; preview: Record<string, unknown>; reasons: Reason[] };
 export type Group = { key: string; title: string; items: Pending[]; lead_id: string | null; email: string | null; linkedin: string | null };
 
 type Known = {
@@ -17,7 +17,7 @@ type Row = Omit<Pending, "reasons"> & Known & { lead_id: string | null; company:
 export async function listPending(): Promise<{ groups: Group[]; hidden: number }> {
   const sql = db("b0_console");
   const rows = await sql<(Row & { blocked: boolean })[]>`
-    select a.id, a.title, a.preview, a.lead_id, a.subject_type, v.company_name as company, v.industry, v.city, v.facts, b.company_id is not null as blocked,
+    select a.id, a.title, a.preview, a.lead_id, a.subject_type, a.subject_id, v.company_name as company, v.industry, v.city, v.facts, b.company_id is not null as blocked,
            coalesce((select jsonb_agg(jsonb_build_object('type', s.type, 'title', s.title, 'source_url', s.source_url, 'seen', s.observed_at) order by s.observed_at desc)
               from core.signal s where s.company_id = v.company_id and coalesce(s.data->>'undated', 'false') <> 'true' and s.observed_at >= current_date
                 - coalesce((core.get_setting(v.campaign_id, 'icp')->>'signal_max_age_days')::int, 540)), '[]') as signals
@@ -30,11 +30,11 @@ export async function listPending(): Promise<{ groups: Group[]; hidden: number }
   const groups = new Map<string, Group>();
   for (const row of rows) {
     if (row.blocked) continue;
-    const { id, title, preview, lead_id, company, subject_type } = row;
+    const { id, title, preview, lead_id, company, subject_type, subject_id } = row;
     const key = lead_id ?? subject_type;
     const text = (name: string) => { const value = row.facts?.[name]?.value; return typeof value === "string" ? value : null; };
     if (!groups.has(key)) groups.set(key, { key, title: company ?? `Drafts of type ${subject_type}`, items: [], lead_id, email: text("general_email"), linkedin: text("linkedin_page") });
-    groups.get(key)!.items.push({ id, subject_type, title, preview, reasons: Array.isArray(preview.based_on) ? reasonsFor(preview.based_on.map(String), row, labels) : [] });
+    groups.get(key)!.items.push({ id, subject_type, subject_id, title, preview, reasons: Array.isArray(preview.based_on) ? reasonsFor(preview.based_on.map(String), row, labels) : [] });
   }
   return { groups: [...groups.values()], hidden: rows.filter((r) => r.blocked).length };
 }

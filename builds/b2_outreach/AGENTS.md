@@ -24,7 +24,7 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 
 ## What is simulated
 
-- Sending: "Send (simulated)" only marks approved messages. The one real email is "Send a test to our mailbox" (`test-mail.ts`): its recipient is always the sending mailbox itself (`SMTP_USER`) and never a parameter. LinkedIn is copy and paste, because its messaging API is for approved partners only and rules out automated messages.
+- Sending: `/b2_outreach/send` lists approved messages, and `sendEmail` (`mail.ts`) sends one through the mailbox in `SMTP_USER`. During the case study it always delivers to that same mailbox and names the chosen address in the subject. Only the environment variable `OUTREACH_SENDS_TO_COMPANIES=yes` changes that, and then only for addresses with a recorded consent to emails. Leave it unset: `SPEC.md` rule 6 has to be changed by the project owner first. Microsoft 365 needs its own adapter with OAuth in `deliver`. LinkedIn is copy and paste, because its messaging API is for approved partners only and rules out automated messages.
 - The call: it runs in the browser with a person playing the prospect. No phone line is attached. The voices and the languages they speak are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
 - Call requests: `/b2_outreach` lists people who left a number and agreed to an AI call in the lunch calculator. Starting one checks that consent again and opens the browser call. A phone provider would go behind `startCall`, where the consent check already stands.
 
