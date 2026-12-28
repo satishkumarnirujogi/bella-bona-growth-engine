@@ -14,7 +14,7 @@ const day = (form: FormData) => {
   if (value && (!/^\d{4}-\d\d-\d\d$/.test(value) || Number.isNaN(Date.parse(value)))) throw new Error("Bad request");
   return value;
 };
-const refresh = () => { revalidatePath("/b0_console", "layout"); revalidatePath("/"); };
+const refresh = () => { for (const path of ["/b0_console", "/messages"]) revalidatePath(path, "layout"); revalidatePath("/"); };
 
 export async function move(leadId: string, stage: string): Promise<void> {
   await requireStaff();

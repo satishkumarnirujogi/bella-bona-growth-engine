@@ -63,7 +63,7 @@ async function Work() {
             <li key={c.lead_id}>
               <div><strong>{c.contact_name}</strong>, <Link href={`/b0_console/companies/${c.lead_id}`}>{c.company_name}</Link> {c.is_test && <small>({t("Test entry")})</small>} {c.blocked && never}
                 <small>{t("Asked {when}", { when: show(c.asked_at) })}</small></div>
-              {!c.blocked && <Link className={css.go} href={`/b2_outreach/lead/${c.lead_id}?call=${c.language ?? "asked"}#call`}>{t("Start practice call")}</Link>}
+              {!c.blocked && <Link className={css.go} href={`/messages?view=calls&id=${c.lead_id}&call=${c.language ?? "asked"}`}>{t("Start practice call")}</Link>}
             </li>
           ))}</ul>
         </section>
@@ -89,11 +89,11 @@ async function Work() {
               <li key={g.key}>
                 <div><strong>{g.lead_id ? g.title : t.stored(g.title)}</strong> <small>{g.items.length === 1 ? t("1 draft") : t("{n} drafts", { n: g.items.length })}</small>
                   {best && <Reasons reasons={[best]} short />}</div>
-                <Link className={css.go} href={`/b0_console#c${g.key}`}>{t("Review")}</Link>
+                <Link className={css.go} href={`/messages?id=${g.items[0].subject_id}`}>{t("Review")}</Link>
               </li>
             );
           })}</ul>
-          {groups.length > SHOWN && <p><Link href="/b0_console">{t("See all {n} companies", { n: groups.length })}</Link></p>}
+          {groups.length > SHOWN && <p><Link href="/messages">{t("See all {n} companies", { n: groups.length })}</Link></p>}
         </section>
       )}
     </>

@@ -10,7 +10,8 @@ process.env.SMTP_PASSWORD = "test";
 delete process.env.OUTREACH_SENDS_TO_COMPANIES;
 const owner = postgres(process.env.DATABASE_URL_OWNER ?? `postgresql://bb_owner:local@${base}`, { max: 1 });
 const { db } = await import("@/shared/db");
-const { listReady, sendEmail } = await import("./mail");
+const { sendEmail } = await import("./mail");
+const { listDecided } = await import("./overview");
 
 const run = `m${Date.now()}`;
 let campaign = "", company = "";
@@ -30,7 +31,7 @@ test("an email needs approval and consent, and a failed one stays unsent", async
   const [{ id: sequence }] = await owner<{ id: string }[]>`insert into b2_outreach.sequence (lead_id, persona, language) values (${lead}, 'office_manager', 'de') returning id`;
   const [{ id: message }] = await owner<{ id: string }[]>`
     insert into b2_outreach.message (sequence_id, step, channel, wait_days, subject, body) values (${sequence}, 1, 'email', 0, 'Test', 'Text') returning id`;
-  const listed = async () => (await listReady()).some((m) => m.id === message);
+  const listed = async () => (await listDecided()).some((m) => m.id === message && m.state === "ready");
 
   await assert.rejects(sendEmail(message, "info@test.example"), /approved first/);
   assert.equal(await listed(), false);

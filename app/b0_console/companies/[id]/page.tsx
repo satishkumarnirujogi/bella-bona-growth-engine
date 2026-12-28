@@ -121,8 +121,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <h2>{t("Messages and calls")}</h2>
             <ul>
               <li><Link href={`/b2_outreach/lead/${id}`}>{t("Write or edit messages")}</Link></li>
-              <li><Link href={`/b2_outreach/lead/${id}#call`}>{t("Practice call")}</Link></li>
-              <li><Link href="/b0_console">{t("Approve drafts")}</Link></li>
+              <li><Link href={`/messages?view=calls&id=${id}`}>{t("Practice call")}</Link></li>
+              <li><Link href="/messages">{t("Approve drafts")}</Link></li>
             </ul>
             {!block?.entry_id && <AddCompany leadId={id} reasons={reasons} />}
           </section>
