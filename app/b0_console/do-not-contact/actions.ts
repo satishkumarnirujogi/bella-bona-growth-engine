@@ -9,7 +9,7 @@ const id = (value: unknown) => {
   return value;
 };
 const reason = (form: FormData) => PICKABLE.find((key) => key === form.get("reason")) ?? "other";
-const refresh = () => { for (const path of ["/b0_console", "/b2_outreach", "/"]) revalidatePath(path, "layout"); };
+const refresh = () => { for (const path of ["/b0_console", "/messages", "/b2_outreach", "/"]) revalidatePath(path, "layout"); };
 
 /** Returns what is wrong with the form, if anything. */
 export async function add(form: FormData): Promise<Text | null> {

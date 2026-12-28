@@ -1,6 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { assertMayContact, blocked } from "@/shared/do-not-contact";
+import { assertMayContact } from "@/shared/do-not-contact";
 import { sql } from "./context";
 import { markSent } from "./sequence";
 
@@ -78,17 +78,4 @@ async function deliver(email: Email, to: string | null, prefix: string): Promise
     throw new Error((error as { code?: string }).code === "EAUTH"
       ? "The mailbox refused the sign-in. Check SMTP_USER and SMTP_PASSWORD in Vercel" : "The email could not be sent. Please try again");
   }
-}
-
-export type Ready = { id: string; lead_id: string; company_name: string; city: string; step: number; channel: string; subject: string | null };
-
-/** Approved messages that nobody has sent yet, best company first. */
-export async function listReady(): Promise<Ready[]> {
-  const db = sql();
-  return db<Ready[]>`
-    select m.id, v.lead_id, v.company_name, c.city, m.step, m.channel, m.subject
-      from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id join core.v_lead v on v.lead_id = s.lead_id
-      join core.campaign c on c.id = v.campaign_id left join ${blocked(db)} b on b.company_id = v.company_id
-     where m.simulated_sent_at is null and b.company_id is null and core.is_approved('message', m.id, m.content_hash)
-     order by v.score desc nulls last, v.company_name, m.step`;
 }

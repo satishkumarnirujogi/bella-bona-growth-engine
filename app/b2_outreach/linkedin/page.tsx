@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       <h1>{t("Connection notes for {city}", { city: campaign.city })}</h1>
       <p>{t("LinkedIn forbids tools that send connection requests by themselves. So the app writes the notes, and a colleague sends them one by one from their own profile.")}</p>
       <ol>
-        <li>{t("Approve the note on the Approvals page.")}</li>
+        <li>{t("Approve the note on the Messages page.")}</li>
         <li>{t("Copy the note.")}</li>
         <li>{t("Find the person on LinkedIn, press Connect and paste the note.")}</li>
         <li>{t("Mark it as done here.")}</li>
@@ -40,7 +40,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
         {toWrite > 0 && <WriteNotes campaignId={campaign.id} count={Math.min(10, toWrite)} />}
         <span>{t("{n} companies still need a note.", { n: toWrite })} {noPerson > 0 && t("{n} have no named person, so there is nobody to connect with.", { n: noPerson })}</span>
       </div>
-      {waiting > 0 && <p>{t("Notes waiting for approval: {n}", { n: waiting })} <Link href="/b0_console">{t("Approvals")}</Link></p>}
+      {waiting > 0 && <p>{t("Notes waiting for approval: {n}", { n: waiting })} <Link href="/messages">{t("Messages")}</Link></p>}
       {open.map((n, i) => {
         const text = n.body.replaceAll("{{name}}", n.contact_name);
         return (

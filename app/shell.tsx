@@ -9,14 +9,12 @@ import css from "./shell.module.css";
 
 const PAGES = [
   ["/", "Today"],
-  ["/b0_console", "Approvals"],
+  ["/messages", "Messages"],
   ["/b0_console/companies", "Companies"],
   ["/b1_leads", "Lead engine"],
   ["/b2_outreach", "Outreach"],
-  ["/b2_outreach/linkedin", "Connection notes"],
   ["/b3_creative", "Creative engine"],
   ["/b4_inbound/inbox", "Lead magnet inbox"],
-  ["/b0_console/do-not-contact", "Do-not-contact list"],
   ["/b0_console/settings", "Settings"],
 ] as const satisfies readonly (readonly [string, Text])[];
 
@@ -33,7 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
     if (nav.current && link) nav.current.scrollLeft = link.offsetLeft - (nav.current.clientWidth - link.offsetWidth) / 2;
   }, [path]);
   if (inside(path, "/b4_inbound") && !inside(path, "/b4_inbound/inbox")) return children;
-  // The longest match wins, so a company page marks "Companies" and not "Approvals".
+  // The longest match wins, so a company page marks "Companies" and nothing else.
   const current = PAGES.map(([page]) => page).filter((page) => inside(path, page)).sort((a, b) => b.length - a.length)[0];
   return (
     <div className={`app ${css.shell}`}>

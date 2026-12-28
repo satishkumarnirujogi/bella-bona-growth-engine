@@ -18,4 +18,6 @@ The start page (`app/page.tsx`) is "Today": requested calls, tasks that are due 
 
 `/b0_console/do-not-contact` edits the `do_not_contact` setting (`[{id, name, domain, reason, added_at}]`, default row only). Companies only, never people. `shared/do-not-contact.ts` decides who is blocked.
 
+`/messages` (`app/messages/`) is the one place to approve, send and call. It lies outside `app/b0_console/` because it joins this build with `b2_outreach`. The approval decision itself stays in `app/b0_console/actions.ts`. `/b0_console` redirects there.
+
 Test with `npm test -w builds/b0_console` on the scratch database.
