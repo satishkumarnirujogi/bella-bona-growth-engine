@@ -48,7 +48,7 @@ export async function loadCompany(leadId: string) {
   const [lead] = await sql()<{
     lead_id: string; company_id: string; campaign_key: string; company_name: string; website: string | null; street: string | null; postal_code: string | null;
     city: string | null; industry: string | null; score: number | null; rank: number; stage: string; next_step: string | null; next_step_at: Date | null;
-    summary: string | null; facts: Record<string, Fact>; signals: { type: string; title: string; source_url: string; observed_at: string }[];
+    summary: string | null; origin: { batch?: number; batch_at?: string }; facts: Record<string, Fact>; signals: { type: string; title: string; source_url: string; observed_at: string }[];
   }[]>`
     select v.*, v.rank::int as rank, v.score::float as score, co.street, co.postal_code
       from core.v_lead v join core.company co on co.id = v.company_id where v.lead_id = ${leadId}`;

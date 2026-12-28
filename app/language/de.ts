@@ -117,6 +117,7 @@ export const ui = {
   "Filled in the lunch calculator": "Hat den Rechner ausgefüllt",
   "Test entry": "Testeintrag",
   "No consent to advertising": "Keine Einwilligung in Werbung",
+  "Found in batch {n}, {date}": "Gefunden in Suchlauf {n}, {date}",
   "About the company": "Über die Firma",
   "Website": "Website",
   "Search on LinkedIn": "Auf LinkedIn suchen",
