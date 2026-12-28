@@ -46,6 +46,7 @@ export default async function Page() {
   return (
     <main className={styles.inbox} lang={t.lang}>
       <h1>{t("Lead magnet inbox")}</h1>
+      <p><a href="/b4_inbound">{t("Open the lunch calculator")}</a></p>
       {rows.length === 0 && <p>{t("Nothing yet. Fill in the calculator form and it appears here.")}</p>}
       <div className={styles.scroll}>
         {rows.length > 0 && (

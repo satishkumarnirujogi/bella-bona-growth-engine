@@ -4,6 +4,7 @@ import { calendarProvider } from "@/builds/b2_outreach/calendar";
 import { loadSettings, position, sql } from "@/builds/b2_outreach/context";
 import { listCallRequests } from "@/builds/b2_outreach/requests";
 import { testMailbox } from "@/builds/b2_outreach/test-mail";
+import { blocked } from "@/shared/do-not-contact";
 import { CompanyLink } from "./company-link";
 import { DraftAll, SyncEvents } from "./controls";
 import css from "./outreach.module.css";
@@ -13,7 +14,7 @@ export const maxDuration = 120; // drafting one lead can take up to a minute
 
 type Row = {
   lead_id: string; company_name: string; rank: number; score: number | null; stage: string; next_step: string | null;
-  next_step_at: Date | null; messages: number; approved: number; outcome: string | null; linkedin_page: string | null;
+  next_step_at: Date | null; messages: number; approved: number; outcome: string | null; linkedin_page: string | null; blocked: boolean;
 };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
@@ -28,6 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   if (!campaign) return <main><h1>{t("Outreach")}</h1><p>{t("There is no active campaign yet.")}</p></main>;
   const rows = await db<Row[]>`
     select v.lead_id, v.company_name, ${position()} as rank, v.score::float as score, st.label as stage, v.next_step, v.next_step_at, v.facts->'linkedin_page'->>'value' as linkedin_page,
+           v.company_id in (select company_id from ${blocked(db)} b) as blocked,
            (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = v.lead_id) as messages,
            (select count(*)::int from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id
              where s.lead_id = v.lead_id and core.is_approved('message', m.id, m.content_hash)) as approved,
@@ -41,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const { linkedin } = settings.outreach;
   const show = (date: Date) => t.date(date, { ...WHEN, timeZone: settings.timeZone });
   const top = rows.filter((r) => r.score !== null && r.rank <= campaign.top_n);
-  const missing = top.filter((r) => r.messages === 0).length;
+  const missing = top.filter((r) => r.messages === 0 && !r.blocked).length;
 
   return (
     <main className={css.page}>
@@ -86,7 +88,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                   <tr key={r.lead_id}>
                     <td>{r.company_name}</td><td>{r.contact_name}</td><td>{show(r.asked_at)}</td>
                     <td>{r.due_at <= new Date() ? <strong>{t("Due now")}</strong> : show(r.due_at)}</td>
-                    <td><Link href={`/b2_outreach/lead/${r.lead_id}?call=${r.language ?? "asked"}#call`}>{t("Start call")}</Link></td>
+                    <td>{r.blocked ? <Link href={`/b0_console/companies/${r.lead_id}`}>{t("On the do-not-contact list")}</Link> : <Link href={`/b2_outreach/lead/${r.lead_id}?call=${r.language ?? "asked"}#call`}>{t("Start call")}</Link>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -111,7 +113,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                     <td>{r.rank}</td>
                     <td><Link href={`/b2_outreach/lead/${r.lead_id}`}>{r.company_name}</Link> <small className={css.when}><CompanyLink page={r.linkedin_page} name={r.company_name} /></small></td>
                     <td>{r.score ?? "–"}</td>
-                    <td>{t.stored(r.stage)}</td>
+                    <td>{t.stored(r.stage)}{r.blocked && <> <span className={css.rejected}>{t("Do not contact")}</span></>}</td>
                     <td>{r.messages ? t("{done} of {all}", { done: r.approved, all: r.messages }) : "–"}</td>
                     <td>{r.next_step ? t.stored(r.next_step) : "–"}{r.next_step_at && <small className={css.when}>{t.date(r.next_step_at, WHEN)}</small>}</td>
                   </tr>

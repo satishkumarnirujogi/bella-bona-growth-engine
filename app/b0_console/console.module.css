@@ -10,3 +10,6 @@
 .head { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: space-between; align-items: start; }
 .head select { margin-left: auto; }
 .hint { margin: 0.6rem 0 0; font-size: 0.9rem; color: var(--muted); }
+.reasons { margin: 0.7rem 0 0; padding: 0.7rem 1rem; border-radius: var(--radius-small); background: var(--cream); border: 1px solid var(--line); }
+.reasons h4 { margin: 0 0 0.2rem; font-size: 0.85rem; color: var(--muted); }
+.reason { display: block; overflow-wrap: anywhere; }

@@ -53,9 +53,10 @@ export function Board({ stages, cards }: { stages: Stage[]; cards: Card[] }) {
                     <p>{c.contact ?? <span className={css.muted}>{t("No person known")}</span>}</p>
                     <p>{c.email ? <Copy value={c.email} /> : <span className={css.muted}>{t("No email found")}</span>}</p>
                     {c.next_step && <p className={c.overdue ? css.late : undefined}>{c.next_step}{c.when && ` · ${c.when}`}</p>}
-                    {(c.pending > 0 || c.open_tasks > 0) && (
+                    {(c.blocked || c.pending > 0 || c.open_tasks > 0) && (
                       <p className={css.tags}>
-                        {c.pending > 0 && <span className={css.pending}>{t("{n} to approve", { n: c.pending })}</span>}
+                        {c.blocked && <span className={css.rejected}>{t("Do not contact")}</span>}
+                        {c.pending > 0 && !c.blocked && <span className={css.pending}>{t("{n} to approve", { n: c.pending })}</span>}
                         {c.open_tasks > 0 && <span className={c.late ? css.rejected : css.tag}>{c.open_tasks === 1 ? t("1 task") : t("{n} tasks", { n: c.open_tasks })}</span>}
                       </p>
                     )}

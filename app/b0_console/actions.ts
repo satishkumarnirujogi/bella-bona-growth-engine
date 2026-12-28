@@ -11,6 +11,7 @@ export async function review(ids: string[], approve: boolean, note: string): Pro
   if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) throw new Error("Bad request");
   await decide(ids, approve === true ? "approved" : "rejected", await reviewer(), String(note ?? "").trim().slice(0, 1000) || null);
   revalidatePath("/b0_console");
+  revalidatePath("/");
 }
 
 /** Next.js hides thrown messages in production, so a mistake in the form comes back as text. */

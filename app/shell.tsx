@@ -8,6 +8,7 @@ import { Logo } from "./logo";
 import css from "./shell.module.css";
 
 const PAGES = [
+  ["/", "Today"],
   ["/b0_console", "Approvals"],
   ["/b0_console/companies", "Companies"],
   ["/b1_leads", "Lead engine"],
@@ -15,10 +16,11 @@ const PAGES = [
   ["/b2_outreach/linkedin", "Connection notes"],
   ["/b3_creative", "Creative engine"],
   ["/b4_inbound/inbox", "Lead magnet inbox"],
+  ["/b0_console/do-not-contact", "Do-not-contact list"],
   ["/b0_console/settings", "Settings"],
 ] as const satisfies readonly (readonly [string, Text])[];
 
-const inside = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
+const inside = (path: string, page: string) => path === page || page !== "/" && path.startsWith(`${page}/`);
 
 /** The frame of every staff page. The public lead magnet has its own look and its own language links. */
 export function Shell({ children }: { children: ReactNode }) {

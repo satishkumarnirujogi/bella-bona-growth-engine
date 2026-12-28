@@ -1,6 +1,0 @@
-.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin-top: 1.5rem; }
-.tool { composes: card from global; display: grid; gap: 1.5rem; align-content: space-between; min-height: 9rem; color: inherit; text-decoration: none; transition: background 0.2s; }
-.tool:hover { background: var(--cream); }
-.tool h2 { margin: 0; }
-.status { justify-self: start; }
-.page { max-width: 76rem; }

@@ -30,7 +30,7 @@ The tables in `supabase/migrations/*_core.sql` are the source of truth for colum
 3. **Read other builds only through `core`.** Use the views `core.v_lead`, `core.v_company_fact`, `core.v_contact`, `core.v_funnel` and `core.v_build_cost`. Never import code from another build's folder.
 4. **Tell other builds things with an event.** Never call them directly.
 5. **Never hard-code** a city, persona, score weight, brand rule, language or provider. Read them from `core.campaign`, `core.vocab` and `core.get_setting(campaign_id, key)`.
-6. **Never contact a real company.** Outreach and calls stay drafts or simulations, and there is no "message sent" event on purpose. The only email that may go out is the lead magnet's follow-up to the person who submitted the form.
+6. **Never contact a real company.** Outreach and calls stay drafts or simulations, and there is no "message sent" event on purpose. The only email that may go out is the lead magnet's follow-up to the person who submitted the form. Before you draft for, call or mark anything as sent to a company, call `assertMayContact()` from `shared/do-not-contact.ts`, and join `blocked()` in lists. It covers every city: the companies in the `do_not_contact` setting, plus every company whose lead is `lost` in any campaign.
 7. **Never invent** customers, reviews, quotes or facts about a company. If you looked for a fact and did not find it, save it with `value = null`.
 8. **Say what is simulated.** Set `is_simulated` on events, runs and metrics.
 9. **Keep personal data out of events**, `summary` fields, logs and run stats. Pass ids. If your table holds personal data, reference `core.contact (id) on delete cascade`, so that erasing a person works.
@@ -152,7 +152,7 @@ Times are ISO 8601 with a time zone, stored in UTC. Languages are BCP 47 (`de-DE
 
 Needs PostgreSQL 16 or newer. The tests run on PostgreSQL 16 and 17 as an ordinary owner. The migrations and the sample data are also on the Supabase project, which runs PostgreSQL 17.
 
-**On your own machine:** `npm install`, then `npm run db:local`. It makes a scratch database with sample data and prints the lines for `.env.local`. Then `npm run dev`. The start page shows whether each build reaches the database.
+**On your own machine:** `npm install`, then `npm run db:local`. It makes a scratch database with sample data and prints the lines for `.env.local`. Then `npm run dev`. "System status" at the bottom of the start page shows whether each build reaches the database.
 
 **On Supabase and Vercel:**
 

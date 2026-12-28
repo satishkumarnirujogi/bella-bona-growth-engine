@@ -13,3 +13,9 @@ You own the `b0_console` schema, `builds/b0_console/` and `app/b0_console/`. The
 The page also edits what only the call agent uses: `call.instructions` in `outreach` (tone, focus, questions to ask) and `call_documents` (`[{id, name, added, text}]`), the text of uploaded PDF, Word and text files. The file itself is not kept. Limits are in `document-limits.ts`: the text is part of every turn of a call.
 
 `/b0_console/companies` is the CRM view: a board by stage, and a page per company. Messages come from `core.approval`, calls and updates from `core.event`, notes from `b0_console.note`. The general email address is the fact `general_email`, saved by the lead engine with its source page. Never guess one.
+
+The start page (`app/page.tsx`) is "Today": requested calls, tasks that are due and drafts to approve, from `today.ts` and `approvals.ts`. `approvals.ts` turns the `based_on` references of a draft into reasons with a source.
+
+`/b0_console/do-not-contact` edits the `do_not_contact` setting (`[{id, name, domain, reason, added_at}]`, default row only). Companies only, never people. `shared/do-not-contact.ts` decides who is blocked.
+
+Test with `npm test -w builds/b0_console` on the scratch database.

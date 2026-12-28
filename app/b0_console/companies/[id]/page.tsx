@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { getT } from "@/app/language/server";
 import { listStages, loadCompany, TIME_ZONE } from "@/builds/b0_console/companies";
+import { blockOf, PICKABLE, reasonLabel } from "@/builds/b0_console/do-not-contact";
 import { requireStaff } from "@/shared/require-staff";
 import { Copy } from "../../copy";
 import css from "../companies.module.css";
+import { AddCompany, RemoveEntry } from "../../do-not-contact/forms";
 import { Finish, NextStep, NoteForm, StagePicker, TaskForm } from "./forms";
 import { Timeline } from "./timeline";
 
@@ -22,6 +24,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const [t, stages, company] = await Promise.all([getT(), listStages(), loadCompany(id)]);
   if (!company) notFound();
   const { lead, contacts, tasks, timeline } = company;
+  const block = await blockOf(lead.company_id);
+  const reasons = PICKABLE.map((key) => ({ key, label: t(reasonLabel(key)) }));
   const { general_email: email, linkedin_page: linkedin, headcount_onsite: size, has_canteen: canteen, lunch_solution: lunch } = lead.facts;
   const show = (date: Date) => t.date(date, { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const isoDay = (date: Date) => date.toLocaleDateString("sv-SE", { timeZone: TIME_ZONE });
@@ -38,6 +42,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </div>
         <StagePicker leadId={id} stage={lead.stage} stages={stages.map((s) => ({ key: s.key, label: t.stored(s.label) }))} />
       </header>
+      {block && (
+        <div className={css.blocked} role="note">
+          <strong>{t("Do not contact, in any city.")}</strong>{" "}
+          {block.entry_id ? <>{t(reasonLabel(block.reason))}. <RemoveEntry id={block.entry_id} /></> : t("This company said no or was not a fit in {city}. To allow contact again, change its status there.", { city: block.city ?? "" })}
+        </div>
+      )}
 
       <div className={css.record}>
         <div className={css.side}>
@@ -111,6 +121,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               <li><Link href={`/b2_outreach/lead/${id}#call`}>{t("Practice call")}</Link></li>
               <li><Link href="/b0_console">{t("Approve drafts")}</Link></li>
             </ul>
+            {!block?.entry_id && <AddCompany leadId={id} reasons={reasons} />}
           </section>
         </div>
       </div>
