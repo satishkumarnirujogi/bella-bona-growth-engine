@@ -35,3 +35,17 @@
 .panel .scroll { margin-top: 0.9rem; }
 .scroll .actions { margin: 0; }
 .page > h2 { margin-top: 2rem; }
+.open { position: relative; }
+.open:hover { background: var(--cream); }
+.open a::after { content: ""; position: absolute; inset: 0; }
+.open a:focus-visible { outline: none; }
+.open:has(a:focus-visible) { outline: 2px solid var(--green); outline-offset: -2px; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1rem; margin: 1rem 0; }
+.tile { composes: card from global; padding: 0.9rem 1.1rem; }
+.numbers dt { color: var(--muted); font-size: 0.875rem; }
+.numbers dd { margin: 0.2rem 0 0; font-size: 1.25rem; font-weight: 500; overflow-wrap: anywhere; }
+.numbers small { display: block; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+.facts { margin: 0.5rem 0; display: grid; gap: 0.35rem; }
+.facts dt { color: var(--muted); font-size: 0.875rem; }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.cities + .scroll, .cities + p, .page > p + .scroll { margin-top: 1rem; }

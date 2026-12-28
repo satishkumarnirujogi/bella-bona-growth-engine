@@ -66,7 +66,7 @@ export function NewBatch({ campaign, city, cities, sources, terms: standard, ind
         </label>
         <label>{t("Search in")}
           <select value={adding === null ? source.key : "+"} onChange={(e) => { if (e.target.value === "+") setAdding(""); else choose(e.target.value); }}>
-            {sources.map((s) => <option key={s.key} value={s.key}>{s.label}{s.kind === "file" ? ` (${t("file")})` : s.ready ? "" : ` (${t("not connected")})`}</option>)}
+            {sources.map((s) => <option key={s.key} value={s.key}>{s.label}{s.kind === "file" ? ` (${t("upload a list")})` : s.ready ? "" : ` (${t("not connected")})`}</option>)}
             <option value="+">+ {t("Add a source")}</option>
           </select>
         </label>
@@ -78,7 +78,7 @@ export function NewBatch({ campaign, city, cities, sources, terms: standard, ind
         <div className={styles.fields}>
           <label>{t("Name of the source")}<input value={adding} maxLength={60} autoFocus onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} /></label>
           <button type="button" onClick={add} disabled={busy || adding.trim().length < 2}>{t("Add")}</button>
-          <p className={styles.muted}>{t("Any tool that can export companies as a CSV file works. A direct connection to a new tool has to be programmed first.")}</p>
+          <p className={styles.muted}>{t("This only gives your list a name. Export the companies from the tool as a CSV file, then upload it here. It does not connect to your account there.")}</p>
         </div>
       ) : byFile ? (
         <label>{t("CSV file exported from {source}", { source: source.label })}

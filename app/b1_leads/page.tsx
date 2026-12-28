@@ -9,18 +9,11 @@ import { creditsLeft } from "@/builds/b1_leads/providers";
 import { applyView, firstDir, parseView, SCORES, type Sort } from "@/builds/b1_leads/view";
 import { Controls } from "./controls";
 import { Filters } from "./filters";
-import { NewBatch, RunAgain } from "./new-batch";
+import { LeadRow } from "./lead-row";
+import { NewBatch } from "./new-batch";
 import styles from "./leads.module.css";
 
 export const dynamic = "force-dynamic";
-
-type Part = { key: string; points: number; max: number; reason: string };
-type Signal = { type: string; title: string; source_url: string; observed_at: string };
-
-/** Links come from the web, so only plain web addresses are allowed. */
-function Source({ url, children }: { url?: string | null; children: React.ReactNode }) {
-  return url && /^https?:\/\//.test(url) ? <a href={url} target="_blank" rel="noreferrer">{children}</a> : <>{children}</>;
-}
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireStaff();
@@ -85,20 +78,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <p>{t("Companies that fit: {fit}. Turned down: {out}. Waiting to be checked: {waiting}.", { fit: all.length, out: turnedDown.length, waiting: waiting.length })}</p>
 
       {batches.length > 0 && (
-        <details className={styles.panel}>
+        <details className={styles.panel} open>
           <summary>{t("Batches ({n})", { n: batches.length })}</summary>
           <div className={styles.scroll}>
             <table>
               <thead><tr><th>{t("Batch number")}</th><th>{t("Date")}</th><th>{t("Search")}</th><th>{t("New names")}</th><th>{t("Already known")}</th><th>{t("On the list")}</th><th>{t("Turned down")}</th><th>{t("Waiting")}</th><th>{t("Credits")}</th></tr></thead>
               <tbody>
                 {batches.map((b) => (
-                  <tr key={b.number}>
-                    <td className={styles.number}><Link href={`/b1_leads?campaign=${encodeURIComponent(campaign.key)}&batch=${b.number}`}>{b.number}</Link></td>
-                    <td>{t.date(b.started_at, { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}{b.status === "running" && <div className={styles.muted}>{t("open")}</div>}</td>
-                    <td>{b.label}{b.keywords && `: ${b.keywords}`}
-                      {b.queries.length > 0 && <details><summary className={styles.muted}>{t("{n} searches for names", { n: b.queries.length })}</summary><ul>{b.queries.map((q) => <li key={q}>{q}</li>)}</ul></details>}
-                      {!running && b.kind !== "file" && <RunAgain city={campaign.city} source={b.source} keywords={b.keywords} terms={b.settings.terms} companies={b.settings.companies ?? 5} credits={b.settings.credits ?? 100} />}
-                    </td>
+                  <tr key={b.number} className={styles.open}>
+                    <td className={styles.number}>{b.number}</td>
+                    <td><Link href={`/b1_leads/batches/${encodeURIComponent(campaign.key)}/${b.number}`}>{t.date(b.started_at, { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</Link>{b.status === "running" && <div className={styles.muted}>{t("open")}</div>}</td>
+                    <td>{b.label}{b.keywords && `: ${b.keywords}`}{b.queries.length > 0 && <div className={styles.muted}>{t("{n} searches for names", { n: b.queries.length })}</div>}</td>
                     <td className={styles.number}>{t.number(b.found)}</td>
                     <td className={styles.number}>{b.stats.known === undefined && b.stats.loaded ? "–" : t.number(b.stats.known ?? 0)}</td>
                     <td className={styles.number}>{t.number(b.kept)}</td>
@@ -134,27 +124,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <table>
           <thead><tr><th>#</th>{sortable("score", t("Score"))}{sortable("company", t("Company"))}{sortable("onsite", t("On site"))}{sortable("canteen", t("Canteen"))}<th>{t("Batch number")}</th><th>{t("Decision-maker")}</th><th>{t("Signals and reasons")}</th></tr></thead>
           <tbody>
-            {leads.map((l) => {
-              const size = l.facts.headcount_onsite, canteen = l.facts.has_canteen;
-              return (
-                <tr key={l.domain ?? l.company_name}>
-                  <td className={styles.number}>{l.rank}</td>
-                  <td className={`${styles.number} ${styles.score}`}><span>{l.score ?? "–"}</span></td>
-                  <td><Source url={l.website}>{l.company_name}</Source><div className={styles.muted}>{l.industry && t.stored(l.industry)}<br />{l.street && `${l.street}, `}{l.postal_code} {l.city}</div></td>
-                  <td className={styles.number} title={size?.note ? t.stored(size.note) : undefined}><Source url={size?.source_url}>{size?.is_estimate ? "≈ " : ""}{size?.value ?? "?"}</Source></td>
-                  <td><Source url={canteen?.source_url}>{canteen?.value === true ? t("Yes") : canteen?.value === false ? t("No") : t("Not stated")}</Source></td>
-                  <td>{l.batch ? <>{l.batch}<div className={styles.muted}>{day(l.batch_at)}</div></> : "–"}</td>
-                  <td>{l.full_name ? <Source url={l.contact_source}>{l.full_name}</Source> : t("Not found")}<div className={styles.muted}>{l.role_title}</div></td>
-                  <td>
-                    <details className={styles.details}>
-                      <summary>{[...new Set((l.signals as Signal[]).map((s) => t.stored(label.get(s.type) ?? s.type)))].join(", ") || t("No signal")}</summary>
-                      <ul>{(l.signals as Signal[]).map((s) => <li key={s.type + s.source_url}><Source url={s.source_url}>{t.stored(s.title)}</Source> <span className={styles.muted}>{s.observed_at}</span></li>)}</ul>
-                      <ul>{((l.score_breakdown ?? []) as Part[]).map((p) => <li key={p.key}>{t("{points} of {max}: {reason}", { points: t.number(p.points), max: p.max, reason: p.key === "signals" ? p.reason.split(", ").map(t.stored).join(", ") : t.stored(p.reason) })}</li>)}</ul>
-                    </details>
-                  </td>
-                </tr>
-              );
-            })}
+            {leads.map((l) => <LeadRow key={l.company_id} lead={l} labels={label} t={t} />)}
           </tbody>
         </table>
       </div>

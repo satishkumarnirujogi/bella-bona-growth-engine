@@ -13,6 +13,7 @@ Every search for new companies is a batch (`b1_leads.batch`, one per `core.run` 
 
 - Your own keywords and search terms always run, for up to half of the credits. The standard terms run only while fewer than three times as many companies wait as the batch should check.
 - The credit limit is never exceeded: a call that could go over it is refused, and the company goes back to waiting. Only two people pressing "Continue" on the same batch at once could exceed it slightly.
+- Each batch has its own page, `/b1_leads/batches/<campaign>/<number>`: searches with the pages they returned, credits, and every company it kept, turned down, found or left waiting.
 - "Check known companies again" is a separate run (`check_again`), those not checked for longest first.
 
 ## Where names come from

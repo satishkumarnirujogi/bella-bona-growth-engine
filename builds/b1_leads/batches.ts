@@ -59,12 +59,12 @@ export async function addSource(sql: Sql, name: string): Promise<string> {
 }
 
 export type Batch = {
-  number: number; source: string; kind: Source["kind"]; label: string; keywords: string; settings: { terms: string[] | null; companies: number | null; credits: number | null };
+  run_id: string; finished_at: Date | null; cost_usd: number; number: number; source: string; kind: Source["kind"]; label: string; keywords: string; settings: { terms: string[] | null; companies: number | null; credits: number | null };
   status: string; started_at: Date; stats: Record<string, any>; queries: string[]; found: number; kept: number; rejected: number; waiting: number;
 };
 /** "Kept" and "turned down" count each company in the batch that decided on it, "found" and "waiting" in the batch that first named it. */
 export const listBatches = (sql: Sql, campaign: string) => sql<Batch[]>`
-  select b.number, b.source, s.kind, s.label, b.keywords, b.settings, r.status, r.started_at, r.stats,
+  select b.run_id, r.finished_at, r.cost_usd::float, b.number, b.source, s.kind, s.label, b.keywords, b.settings, r.status, r.started_at, r.stats,
     (select coalesce(jsonb_agg(t->>'query' order by n) filter (where n <= (r.cursor->>'next')::int and t->>'kind' = 'web'), '[]')
        from jsonb_array_elements(coalesce(r.cursor->'tasks', '[]')) with ordinality x(t, n)) as queries,
     (select count(*)::int from b1_leads.candidate c where c.found_run_id = b.run_id) as found,
@@ -73,6 +73,24 @@ export const listBatches = (sql: Sql, campaign: string) => sql<Batch[]>`
     (select count(*)::int from b1_leads.candidate c where c.checked_run_id = b.run_id and c.status = 'rejected') as rejected
   from b1_leads.batch b join core.run r on r.id = b.run_id join b1_leads.source s on s.key = b.source
   where b.campaign_id = ${campaign} order by b.number desc`;
+
+export type Named = { name: string; domain: string | null; status: string; reason: string | null; found_at: string | null; is_new: boolean; checked_in: number | null };
+/** Every name this batch brought or decided on. A known name that a later batch named again is listed there only. */
+export const batchNames = (sql: Sql, run: string) => sql<Named[]>`
+  select c.name, c.domain, c.status, c.reason, c.found_at, c.found_run_id is not distinct from ${run} as is_new, b.number as checked_in
+  from b1_leads.candidate c left join b1_leads.batch b on b.run_id = c.checked_run_id
+  where ${run} in (c.found_run_id, c.named_run_id, c.checked_run_id) order by lower(c.name)`;
+
+/** The searches a batch sent, in order, with the pages each one returned. */
+export async function batchSearches(sql: Sql, batch: Batch) {
+  const rows = await sql<{ query: string; pages: { url: string; title?: string }[] | null }[]>`
+    select query, case when jsonb_typeof(raw) = 'array' then raw end as pages from b1_leads.search_hit where run_id = ${batch.run_id} and url like 'search:%' order by query`;
+  const pages = new Map(rows.map((r) => [r.query, r.pages]));
+  return {
+    names: batch.queries.map((query) => ({ query, pages: pages.get(query) ?? null })),
+    companies: rows.filter((r) => !batch.queries.includes(r.query)),
+  };
+}
 
 export const standardTerms = async (sql: Sql, language = "de-DE"): Promise<string[]> =>
   (await sql`select template from b1_leads.search_term where active and kind = 'web' and language = ${language} order by signal_type nulls last, template`).map((t) => t.template);
