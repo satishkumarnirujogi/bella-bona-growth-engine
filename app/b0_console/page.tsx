@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getT } from "@/app/language/server";
 import { listPending } from "@/builds/b0_console/approvals";
+import { CompanyLink } from "./company-link";
 import { Copy } from "./copy";
 import { Draft } from "./draft";
 import { Review } from "./review";
@@ -20,7 +21,7 @@ export default async function Page() {
       {groups.map((group) => (
         <section key={group.key} className={css.group}>
           <h2>{group.lead_id ? <Link href={`/b0_console/companies/${group.lead_id}`}>{group.title}</Link> : t.stored(group.title)}</h2>
-          {group.lead_id && <p>{t("General email address")}: {group.email ? <Copy value={group.email} /> : t("Not found")}</p>}
+          {group.lead_id && <p>{t("General email address")}: {group.email ? <Copy value={group.email} /> : t("Not found")} · <CompanyLink page={group.linkedin} name={group.title} /></p>}
           {group.items.length > 1 && <Review ids={group.items.map((i) => i.id)} label={t("Approve all {n}", { n: group.items.length })} approveOnly />}
           {group.items.map((item) => (
             <article key={item.id} className={css.card}>

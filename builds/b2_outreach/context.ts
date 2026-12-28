@@ -17,7 +17,7 @@ export type Contact = { id: string; full_name: string; role_title: string | null
 export type Persona = { key: string; label: string; cares_about: string[] };
 export type Step = { channel: string; wait_days: number };
 export type Outreach = {
-  top_n: number; min_steps: number; steps: Step[]; call_languages: string[]; calendar: Calendar; call: CallRules; linkedin: { sender: string; page_url: string };
+  top_n: number; min_steps: number; steps: Step[]; call_languages: string[]; calendar: Calendar; call: CallRules; linkedin: { sender: string; page_url: string; daily_limit: number };
 };
 
 const DEFAULT_STEPS: Step[] = [
@@ -55,7 +55,7 @@ export async function loadSettings(campaignId: string) {
     call_languages: row.outreach?.call_languages ?? row.outreach?.call?.languages ?? [...new Set([row.language, "en-GB"])],
     calendar: { ...DEFAULT_CALENDAR, ...row.outreach?.calendar },
     call: { ...DEFAULT_CALL, ...row.outreach?.call },
-    linkedin: { sender: "", page_url: "", ...row.outreach?.linkedin },
+    linkedin: { sender: "", page_url: "", daily_limit: 15, ...row.outreach?.linkedin },
   };
   if (outreach.steps.length < outreach.min_steps) throw new Error("The outreach setting has fewer steps than min_steps");
   return {
@@ -116,7 +116,7 @@ export function grounding(lead: Lead): Grounding[] {
     if (signal.usable) items.push({ ref: `signal:${signal.type}`, text: `${signal.title} (seen ${signal.observed_at})`, source_url: signal.source_url, quotable: true });
   }
   for (const [key, fact] of Object.entries(lead.facts)) {
-    if (fact.value === null || key === "general_email") continue; // an address is for staff, not for the text
+    if (fact.value === null || key === "general_email" || key === "linkedin_page") continue; // addresses are for staff, not for the text
     items.push({
       ref: `fact:${key}`, text: `${key} = ${JSON.stringify(fact.value)}`, source_url: fact.source_url,
       // Company numbers are often a range or a rounded figure at the source, so they are never quoted.

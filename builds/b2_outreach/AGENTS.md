@@ -12,7 +12,7 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 
 | Setting | Keys | Default |
 | --- | --- | --- |
-| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar`, `call` (both edited at `/b0_console/settings`) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
+| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar`, `call`, `linkedin` (all edited at `/b0_console/settings`) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
 | `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
 
@@ -27,6 +27,17 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 - Sending: "Send (simulated)" only marks approved messages. The one real email is "Send a test to our mailbox" (`test-mail.ts`): its recipient is always the sending mailbox itself (`SMTP_USER`) and never a parameter. LinkedIn is copy and paste, because its messaging API is for approved partners only and rules out automated messages.
 - The call: it runs in the browser with a person playing the prospect. No phone line is attached. The voices and the languages they speak are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
 - Call requests: `/b2_outreach` lists people who left a number and agreed to an AI call in the lunch calculator. Starting one checks that consent again and opens the browser call. A phone provider would go behind `startCall`, where the consent check already stands.
-- The calendar: `slots.ts` treats every working day in its window as free. A time outside it is noted for a colleague to confirm, never booked.
+
+## LinkedIn
+
+- `/b2_outreach/linkedin` is a list of connection notes that a colleague sends by hand (`notes.ts`). The app never contacts LinkedIn, because its terms forbid automated requests. A note has at most 200 characters with the real name, and `outreach.linkedin.daily_limit` (default 15, all cities together) caps how many can be ticked off per day.
+- A company links to its LinkedIn page only if the fact `linkedin_page` exists, taken from a link on the company's own website. Otherwise the link is a search with the name filled in.
+
+## The calendar and the booking form
+
+- Every working day in the window of `slots.ts` counts as free. With `GOOGLE_CALENDAR_ID` and `GOOGLE_SERVICE_ACCOUNT_KEY` (the whole JSON key file) set, busy times from our own Google Calendar are taken out first (`calendar.ts`). If it can't be read, the call goes on with unchecked times and `call.calendar` says `simulated`.
+- Another calendar, such as Outlook, is one more `CalendarProvider`, chosen with `providers.calendar.adapter`.
+- A call that ends with a time fills a `booking`. A free time is booked at once. Any other time is a wish (`status = 'open'`) until a person confirms the form. Nothing is stored before the calendar has accepted the time.
+- Calendar entries hold the company, number of people and food wishes, never a person's name, notes or attendees, so no company gets an invitation.
 
 `check.ts` rejects drafts with numbers, links or facts that are not in the data. It cannot catch every wrong claim, so a person approves each message.

@@ -6,15 +6,15 @@ export type Settings = {
   prices: { meal_price_min_eur: number; meal_price_max_eur: number; dishes_per_week: number; customer_claim: string };
   facts: Fact[];
   call: { requests: boolean; wait_minutes: number; from: string; to: string; languages: string[]; native_voice: boolean };
-  calendar: { lead_days: number; working_days: number; times: string[]; closed: string[] };
-  linkedin: { sender: string; page_url: string };
+  calendar: { lead_days: number; working_days: number; minutes: number; times: string[]; closed: string[] };
+  linkedin: { sender: string; page_url: string; daily_limit: number };
 };
 
 /** Shown until somebody saves. The outreach build uses the same values when a setting is missing. */
 const DEFAULTS: Pick<Settings, "call" | "calendar" | "linkedin"> = {
   call: { requests: true, wait_minutes: 15, from: "09:00", to: "17:00", languages: ["de-DE", "en-GB"], native_voice: false },
-  calendar: { lead_days: 2, working_days: 10, times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], closed: ["12-24", "12-31"] },
-  linkedin: { sender: "", page_url: "" },
+  calendar: { lead_days: 2, working_days: 10, minutes: 60, times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], closed: ["12-24", "12-31"] },
+  linkedin: { sender: "", page_url: "", daily_limit: 15 },
 };
 
 /** The settings for all cities. A city can still have its own row in core.setting, which wins. */
@@ -73,9 +73,9 @@ export function readForm(form: FormData): Settings {
       requests: form.has("requests"), wait_minutes: number("wait_minutes", 0, 10_080), from: text("from"), to: text("to"),
       languages: text("language") === "en-GB" ? ["en-GB", "de-DE"] : ["de-DE", "en-GB"], native_voice: form.has("native_voice"),
     },
-    linkedin: { sender: text("linkedin_sender"), page_url: text("linkedin_page") },
+    linkedin: { sender: text("linkedin_sender"), page_url: text("linkedin_page"), daily_limit: number("linkedin_daily_limit", 1, 50) },
     calendar: {
-      lead_days: number("lead_days", 1, 60), working_days: number("working_days", 1, 30),
+      lead_days: number("lead_days", 1, 60), working_days: number("working_days", 1, 30), minutes: number("minutes", 5, 480),
       times: list("times", TIME, "Write times like 10:00, 14:30"),
       closed: list("closed", /^(\d{4}-)?(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Write closed days like 12-24 (every year) or 2027-05-07 (once)"),
     },

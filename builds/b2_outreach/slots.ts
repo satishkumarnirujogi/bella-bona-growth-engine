@@ -1,14 +1,15 @@
 import { addDays, holiday, weekday } from "./holidays";
 
-/** MOCK CALENDAR. Nobody's real diary is read: every working day in the window counts as free at every listed time. */
+/** Which times we offer at all. Without a connected calendar (calendar.ts) every one of them counts as free. */
 export type Calendar = {
   lead_days: number; // the first appointment is this many working days after the call
   working_days: number; // how many days are offered from then on
   times: string[]; // "HH:MM"
+  minutes: number; // length of one appointment
   closed: string[]; // "MM-DD" every year, or "YYYY-MM-DD" once
 };
 export const DEFAULT_CALENDAR: Calendar = {
-  lead_days: 2, working_days: 10, times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], closed: ["12-24", "12-31"],
+  lead_days: 2, working_days: 10, minutes: 60, times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], closed: ["12-24", "12-31"],
 };
 
 const today = (timeZone: string, now: Date) => now.toLocaleDateString("en-CA", { timeZone });
@@ -22,7 +23,7 @@ export function offerSlots(timeZone: string, calendar: Calendar, state?: string,
   for (let day = 1, open = 1; open < from + calendar.working_days && day < last; day++) {
     const date = addDays(today(timeZone, now), day);
     if ([0, 6].includes(weekday(date)) || reasonClosed(date, calendar, state)) continue;
-    if (open >= from) slots.push(...calendar.times.map((time) => zoned(date, time, timeZone)));
+    if (open >= from) slots.push(...calendar.times.map((time) => atLocal(date, time, timeZone)));
     open++;
   }
   return slots;
@@ -39,7 +40,8 @@ export function closedDays(slots: string[], timeZone: string, calendar: Calendar
   return days;
 }
 
-function zoned(date: string, time: string, timeZone: string): string {
+/** The moment at which clocks in this time zone show this date and time. */
+export function atLocal(date: string, time: string, timeZone: string): string {
   const guess = new Date(`${date}T${time}:00Z`);
   const shown = new Date(`${guess.toLocaleString("sv-SE", { timeZone }).replace(" ", "T")}Z`);
   return new Date(guess.getTime() - (shown.getTime() - guess.getTime())).toISOString();
@@ -84,7 +86,7 @@ export function dueAt(asked: Date, rules: { wait_minutes: number; from: string; 
   for (let day = 0; day < 60; day++) {
     const date = addDays(today(timeZone, wanted), day);
     if ([0, 6].includes(weekday(date)) || reasonClosed(date, calendar, state)) continue;
-    const opens = new Date(zoned(date, rules.from, timeZone)), closes = new Date(zoned(date, rules.to, timeZone));
+    const opens = new Date(atLocal(date, rules.from, timeZone)), closes = new Date(atLocal(date, rules.to, timeZone));
     if (wanted < opens) return opens;
     if (wanted < closes) return wanted;
   }

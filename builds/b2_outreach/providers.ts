@@ -6,7 +6,7 @@ import type {
 // Adapter for OpenRouter. The "providers" setting can replace any model or voice without a code change:
 // {"speech": {"model": "microsoft/mai-voice-2.1-flash", "voice": "de-DE-Mia:MAI-Voice-2.1-Flash"}}
 type Choice = { adapter?: string; model?: string; voice?: string } | null | undefined;
-export type ProviderSetting = { text?: Choice; speech?: Choice; transcription?: Choice };
+export type ProviderSetting = { text?: Choice; speech?: Choice; transcription?: Choice; calendar?: Choice };
 
 const BASE = "https://openrouter.ai/api/v1";
 const DEFAULTS = {

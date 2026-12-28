@@ -65,6 +65,7 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         <div className={css.fields}>
           {field("Earliest appointment, in working days after the call", "lead_days", calendar.lead_days, { inputMode: "numeric" })}
           {field("Days to offer from then on", "working_days", calendar.working_days, { inputMode: "numeric" })}
+          {field("Minutes per appointment", "minutes", calendar.minutes, { inputMode: "numeric" })}
           {field("Times", "times", calendar.times.join(", "))}
           {field("Closed days", "closed", calendar.closed.join(", "))}
         </div>
@@ -76,6 +77,7 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         <div className={css.fields}>
           {field("Colleague who sends on LinkedIn", "linkedin_sender", linkedin.sender)}
           {field("Company page on LinkedIn", "linkedin_page", linkedin.page_url, { placeholder: "https://www.linkedin.com/company/" })}
+          {field("Connection requests per day", "linkedin_daily_limit", linkedin.daily_limit, { inputMode: "numeric" })}
         </div>
       </section>
 

@@ -2,19 +2,19 @@ import "server-only";
 import { db } from "@/shared/db";
 
 export type Pending = { id: string; subject_type: string; title: string; preview: Record<string, unknown> };
-export type Group = { key: string; title: string; items: Pending[]; lead_id: string | null; email: string | null };
+export type Group = { key: string; title: string; items: Pending[]; lead_id: string | null; email: string | null; linkedin: string | null };
 
 /** Waiting drafts, grouped by company. Only the newest version of a draft counts: an edited draft asks again. */
 export async function listPending(): Promise<Group[]> {
-  const rows = await db("b0_console")<(Pending & { lead_id: string | null; company: string | null; email: string | null })[]>`
-    select a.id, a.title, a.preview, a.lead_id, a.subject_type, v.company_name as company, v.facts->'general_email'->>'value' as email
+  const rows = await db("b0_console")<(Pending & { lead_id: string | null; company: string | null; email: string | null; linkedin: string | null })[]>`
+    select a.id, a.title, a.preview, a.lead_id, a.subject_type, v.company_name as company, v.facts->'general_email'->>'value' as email, v.facts->'linkedin_page'->>'value' as linkedin
       from (select distinct on (subject_type, subject_id) * from core.approval order by subject_type, subject_id, created_at desc) a
       left join core.v_lead v on v.lead_id = a.lead_id
      where a.status = 'pending' order by v.score desc nulls last, a.lead_id, a.title`;
   const groups = new Map<string, Group>();
-  for (const { id, title, preview, lead_id, company, email, subject_type } of rows) {
+  for (const { id, title, preview, lead_id, company, email, linkedin, subject_type } of rows) {
     const key = lead_id ?? subject_type;
-    if (!groups.has(key)) groups.set(key, { key, title: company ?? `Drafts of type ${subject_type}`, items: [], lead_id, email });
+    if (!groups.has(key)) groups.set(key, { key, title: company ?? `Drafts of type ${subject_type}`, items: [], lead_id, email, linkedin });
     groups.get(key)!.items.push({ id, subject_type, title, preview });
   }
   return [...groups.values()];

@@ -1,10 +1,13 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { cancelBooking, book } from "@/builds/b2_outreach/booking";
 import { startCall } from "@/builds/b2_outreach/call";
 import { loadSettings } from "@/builds/b2_outreach/context";
 import { draftSequence, type DraftOptions } from "@/builds/b2_outreach/draft";
 import { handleEvents, leadsToDraft } from "@/builds/b2_outreach/events";
+import { editNote, markNote, writeNotes } from "@/builds/b2_outreach/notes";
 import { editMessage, simulateSend } from "@/builds/b2_outreach/sequence";
+import { atLocal } from "@/builds/b2_outreach/slots";
 import { sendTestToOurselves } from "@/builds/b2_outreach/test-mail";
 import { requireStaff } from "@/shared/require-staff";
 
@@ -46,6 +49,41 @@ export async function edit(messageId: string, subject: string | null, body: stri
 export async function send(leadId: string, messageId?: string): Promise<Result> {
   await requireStaff();
   return attempt(() => simulateSend(leadId, messageId));
+}
+
+export async function saveAppointment(bookingId: string, campaignId: string, form: FormData): Promise<Result> {
+  await requireStaff();
+  const text = (name: string) => String(form.get(name) ?? "").trim().slice(0, 1000) || null;
+  return attempt(async () => {
+    const [, day, hour] = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(text("starts_at") ?? "") ?? [];
+    if (!day) throw new Error("Choose a date and time first");
+    const people = text("people") ? Number(text("people")) : null;
+    if (people !== null && !(Number.isInteger(people) && people > 0 && people < 100_000)) throw new Error("The number of people is not valid");
+    const { timeZone } = await loadSettings(campaignId);
+    await book(bookingId, {
+      kind: form.get("kind") === "demo" ? "demo" : "tasting", starts_at: new Date(atLocal(day, hour, timeZone)), people, food_wishes: text("food_wishes"), notes: text("notes"),
+    });
+  });
+}
+
+export async function cancelAppointment(bookingId: string): Promise<Result> {
+  await requireStaff();
+  return attempt(() => cancelBooking(bookingId));
+}
+
+export async function writeConnectionNotes(campaignId: string): Promise<Result> {
+  await requireStaff();
+  return attempt(() => writeNotes(campaignId));
+}
+
+export async function changeNote(leadId: string, body: string): Promise<Result> {
+  await requireStaff();
+  return attempt(() => editNote(leadId, body));
+}
+
+export async function tickNote(leadId: string, done: boolean): Promise<Result> {
+  await requireStaff();
+  return attempt(() => markNote(leadId, done));
 }
 
 export async function sendTest(messageId: string): Promise<Result> {
