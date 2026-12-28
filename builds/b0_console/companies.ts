@@ -1,12 +1,13 @@
 import "server-only";
 import { db } from "@/shared/db";
+import { blocked } from "@/shared/do-not-contact";
 
 export type Fact = { value: unknown; is_estimate: boolean; source_url: string | null; note: string | null };
 export type Stage = { key: string; label: string };
 export type Campaign = { id: string; key: string; city: string };
 export type Card = {
   lead_id: string; company_name: string; city: string | null; score: number | null; stage: string; next_step: string | null;
-  next_step_at: Date | null; contact: string | null; email: string | null; open_tasks: number; late: boolean; pending: number;
+  next_step_at: Date | null; contact: string | null; email: string | null; open_tasks: number; late: boolean; pending: number; blocked: boolean;
 };
 export type Contact = {
   id: string; full_name: string; role_title: string | null; email: string | null; phone: string | null;
@@ -32,7 +33,8 @@ export const listCampaigns = () => sql()<Campaign[]>`
 export const loadBoard = (campaignId: string) => sql()<Card[]>`
   select v.lead_id, v.company_name, v.city, v.score::float as score, v.stage, v.next_step, v.next_step_at,
          v.facts->'general_email'->>'value' as email, k.full_name as contact,
-         t.open as open_tasks, coalesce(t.late, false) as late, a.pending
+         t.open as open_tasks, coalesce(t.late, false) as late, a.pending,
+         v.company_id in (select company_id from ${blocked(sql())} b) as blocked
     from core.v_lead v
     left join lateral (select full_name from core.contact c where c.company_id = v.company_id
       order by is_decision_maker desc, created_at limit 1) k on true

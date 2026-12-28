@@ -1,4 +1,5 @@
 import "server-only";
+import { assertMayContact } from "@/shared/do-not-contact";
 import { files } from "@/shared/files";
 import type { ChatMessage, FileData } from "@/shared/ports";
 import { describe, grounding, loadLead, loadSettings, pickPersona, sql } from "./context";
@@ -31,6 +32,7 @@ type Ending = { agent_said_goodbye: boolean; prospect_is_done: boolean; refused_
 
 export async function startCall(leadId: string, options: { language: string; persona: string; voice: string; requested: boolean }): Promise<string> {
   const db = sql();
+  await assertMayContact(db, leadId);
   const { lead, contact } = await loadLead(leadId, options.requested ? "consented" : null);
   if (options.requested && !contact?.consented_channels.includes("phone")) throw new Error("This person has not agreed to a call, or has withdrawn it");
   const { outreach, providers, timeZone, state } = await loadSettings(lead.campaign_id);

@@ -1,4 +1,5 @@
 import "server-only";
+import { assertMayContact, blocked } from "@/shared/do-not-contact";
 import { checkMessages, type DraftMessage } from "./check";
 import { describe, grounding, loadLead, loadSettings, position, sql } from "./context";
 import { textProvider } from "./providers";
@@ -13,23 +14,23 @@ export type Note = {
 };
 export type Queue = { notes: Note[]; toWrite: number; noPerson: number; doneToday: number };
 
-/** Every company that has not said no, best first. Without a named person there is nobody to connect with. */
+/** Every company we may contact, best first. Without a named person there is nobody to connect with. */
 const leads = (campaignId: string) => sql()`
-  select v.lead_id, v.company_name, v.stage, ${position()} as rank, v.facts->'linkedin_page'->>'value' as linkedin_page, k.id as contact_id, k.full_name, k.role_title
+  select v.lead_id, v.company_name, ${position()} as rank, v.facts->'linkedin_page'->>'value' as linkedin_page, k.id as contact_id, k.full_name, k.role_title
     from core.v_lead v left join lateral (
       select c.id, c.full_name, c.role_title from core.v_contact c where c.company_id = v.company_id and c.is_decision_maker order by c.created_at limit 1) k on true
-   where v.campaign_id = ${campaignId}`;
+   where v.campaign_id = ${campaignId} and v.company_id not in (select company_id from ${blocked(sql())} b)`;
 
 export async function loadQueue(campaignId: string, timeZone: string): Promise<Queue> {
   const db = sql();
   const notes = await db<Note[]>`
     select l.lead_id, l.company_name, l.rank, k.full_name as contact_name, k.role_title, l.linkedin_page, n.body, n.done_at
       from (${leads(campaignId)}) l join b2_outreach.connection_note n on n.lead_id = l.lead_id join core.v_contact k on k.id = n.contact_id
-     where l.stage <> 'lost' order by n.done_at desc nulls first, l.rank`;
+     order by n.done_at desc nulls first, l.rank`;
   const [counts] = await db<{ to_write: number; no_person: number }[]>`
     select count(*) filter (where contact_id is not null and not exists (select 1 from b2_outreach.connection_note n where n.lead_id = l.lead_id))::int as to_write,
            count(*) filter (where contact_id is null)::int as no_person
-      from (${leads(campaignId)}) l where stage <> 'lost'`;
+      from (${leads(campaignId)}) l`;
   return { notes, toWrite: counts.to_write, noPerson: counts.no_person, doneToday: await doneToday(timeZone) };
 }
 
@@ -44,7 +45,7 @@ async function doneToday(timeZone: string): Promise<number> {
 export async function writeNotes(campaignId: string): Promise<void> {
   const next = await sql()<{ lead_id: string; contact_id: string }[]>`
     select lead_id, contact_id from (${leads(campaignId)}) l
-     where stage <> 'lost' and contact_id is not null and not exists (select 1 from b2_outreach.connection_note n where n.lead_id = l.lead_id)
+     where contact_id is not null and not exists (select 1 from b2_outreach.connection_note n where n.lead_id = l.lead_id)
      order by rank limit ${BATCH}`;
   const results = await Promise.allSettled(next.map((n) => writeNote(n.lead_id, n.contact_id)));
   const failed = results.filter((r) => r.status === "rejected");
@@ -128,12 +129,12 @@ export async function editNote(leadId: string, body: string): Promise<void> {
 /** Ticks a note off, or puts it back. The app never contacts LinkedIn. */
 export async function markNote(leadId: string, done: boolean): Promise<void> {
   const db = sql();
+  if (done) await assertMayContact(db, leadId);
   const { lead } = await loadLead(leadId);
   const { outreach, timeZone } = await loadSettings(lead.campaign_id);
   await db.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext('b2_outreach.connection_note'))`; // two quick clicks must not pass the limit together
     if (done) {
-      if (lead.stage === "lost") throw new Error("This company said no, so nothing more goes out");
       const [row] = await tx<{ n: number }[]>`select count(*)::int as n from b2_outreach.connection_note
         where (done_at at time zone ${timeZone})::date = (now() at time zone ${timeZone})::date`;
       if (row.n >= outreach.linkedin.daily_limit) throw new Error("The limit for today is reached. Go on tomorrow.");

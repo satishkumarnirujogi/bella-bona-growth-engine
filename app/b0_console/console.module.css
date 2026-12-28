@@ -13,3 +13,6 @@
 .head { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: space-between; align-items: start; }
 .head select { font: inherit; padding: 0.3rem 0.5rem; margin-left: auto; }
 .hint { margin: 0.6rem 0 0; font-size: 0.9rem; opacity: 0.8; }
+.reasons { margin: 0.7rem 0 0; padding: 0.6rem 0.9rem; border-radius: 0.5rem; background: color-mix(in srgb, #1d6b45 12%, transparent); }
+.reasons h4 { margin: 0 0 0.2rem; font-size: 0.85rem; opacity: 0.8; }
+.reason { display: block; overflow-wrap: anywhere; }

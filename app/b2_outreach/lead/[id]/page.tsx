@@ -7,6 +7,7 @@ import type { Line } from "@/builds/b2_outreach/call";
 import { grounding, listPersonas, loadLead, loadSettings, pickPersona, sql } from "@/builds/b2_outreach/context";
 import { voicesFor } from "@/builds/b2_outreach/providers";
 import { loadMessages } from "@/builds/b2_outreach/sequence";
+import { blocked } from "@/shared/do-not-contact";
 import { files } from "@/shared/files";
 import { testMailbox } from "@/builds/b2_outreach/test-mail";
 import { CompanyLink } from "../../company-link";
@@ -43,6 +44,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     db<{ label: string }[]>`select label from core.vocab where kind = 'stage' and key = ${lead.stage}`,
     loadBookings(id),
   ]);
+  const [block] = await db`select 1 from ${blocked(db)} b where company_id = ${lead.company_id}`;
   const persona = await pickPersona(sequence?.persona, contact);
   const connected = calendarProvider(settings.providers, settings.timeZone) !== null;
   const reader = sequence?.reader ?? null; // the person the drafts greet, if any
@@ -62,6 +64,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <p className={css.notice}>{t("Simulation. Nothing on these pages can write to a company or call a real number.")}</p>
       <h1>{lead.company_name}</h1>
       <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry && t.stored(lead.industry), lead.city].filter(Boolean).join(" · ")} · <CompanyLink page={lead.facts.linkedin_page?.value} name={lead.company_name} /></p>
+      {block && <p className={css.error} role="note">{t("Do not contact. New drafts, calls and sending are switched off for this company.")} <Link href={`/b0_console/companies/${id}`}>{t("See why")}</Link></p>}
 
       <section className={css.crm} aria-label={t("CRM record")}>
         <dl>
@@ -115,6 +118,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <article key={m.id} className={css.card}>
             <h3>{t("Step {n}: {channel}", { n: m.step, channel: t.stored(m.channel === "linkedin" ? "LinkedIn" : "Email") })}{m.wait_days > 0 && `, ${t("{n} days later", { n: m.wait_days })}`}
               <span className={css[m.status]}>{t.stored(m.status)}</span></h3>
+            {m.facts_used.length > 0 && <small className={css.sources}>{t("Based on:")} {m.facts_used.map((ref, i) => {
+              const fact = known.find((k) => k.ref === ref);
+              return <span key={ref}>{i > 0 && "; "}{fact?.source_url ? <a href={fact.source_url} rel="noreferrer" target="_blank">{t.stored(fact.text)}</a> : t.stored(fact?.text ?? ref)}</span>;
+            })}</small>}
             {m.subject && <p><strong>{m.subject}</strong></p>}
             <p className={css.body}>{m.body.replaceAll("{{name}}", reader ?? "")}</p>
             {t.lang === "en" && m.english_body && (
@@ -125,10 +132,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               </aside>
             )}
             {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
-            {m.facts_used.length > 0 && <small className={css.sources}>{t("Based on:")} {m.facts_used.map((ref, i) => {
-              const fact = known.find((k) => k.ref === ref);
-              return <span key={ref}>{i > 0 && "; "}{fact?.source_url ? <a href={fact.source_url} rel="noreferrer" target="_blank">{t.stored(fact.text)}</a> : t.stored(fact?.text ?? ref)}</span>;
-            })}</small>}
             <div className={css.bar}>
               <EditMessage id={m.id} subject={m.subject} body={m.body} />
               <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={testMailbox() !== null} sender={settings.outreach.linkedin.sender}
