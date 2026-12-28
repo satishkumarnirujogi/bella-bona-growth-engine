@@ -5,6 +5,7 @@ import { startCall } from "@/builds/b2_outreach/call";
 import { loadSettings } from "@/builds/b2_outreach/context";
 import { draftSequence, type DraftOptions } from "@/builds/b2_outreach/draft";
 import { handleEvents, leadsToDraft } from "@/builds/b2_outreach/events";
+import { disconnect, saveClient } from "@/builds/b2_outreach/google";
 import { sendEmail, sendTestToOurselves } from "@/builds/b2_outreach/mail";
 import { editNote, markNote, writeNotes } from "@/builds/b2_outreach/notes";
 import { editMessage, simulateSend } from "@/builds/b2_outreach/sequence";
@@ -84,6 +85,16 @@ export async function changeNote(leadId: string, body: string): Promise<Result> 
 export async function tickNote(leadId: string, done: boolean): Promise<Result> {
   await requireStaff();
   return attempt(() => markNote(leadId, done));
+}
+
+export async function saveGoogleClient(id: string, secret: string): Promise<Result> {
+  await requireStaff();
+  return attempt(() => saveClient(String(id).trim(), String(secret).trim()));
+}
+
+export async function disconnectGoogle(): Promise<Result> {
+  await requireStaff();
+  return attempt(disconnect);
 }
 
 export async function sendMail(messageId: string, address: string): Promise<Result> {

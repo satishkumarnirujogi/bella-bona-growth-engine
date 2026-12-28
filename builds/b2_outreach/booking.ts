@@ -19,7 +19,7 @@ export async function book(bookingId: string, form?: BookingForm): Promise<void>
   if (!booking.starts_at) throw new Error("Choose a date and time first");
   const { lead } = await loadLead(booking.lead_id);
   const { outreach, providers, timeZone } = await loadSettings(lead.campaign_id);
-  const calendar = calendarProvider(providers, timeZone);
+  const calendar = await calendarProvider(providers, timeZone);
   let event = { eventId: booking.calendar_event_id, url: booking.calendar_url };
   if (calendar) {
     const { minutes } = outreach.calendar;
@@ -51,7 +51,7 @@ export async function cancelBooking(bookingId: string): Promise<void> {
   if (!booking) return;
   const { lead } = await loadLead(booking.lead_id);
   const { providers, timeZone } = await loadSettings(lead.campaign_id);
-  if (booking.calendar_event_id) await calendarProvider(providers, timeZone)?.remove(booking.calendar_event_id);
+  if (booking.calendar_event_id) await (await calendarProvider(providers, timeZone))?.remove(booking.calendar_event_id);
   await db.begin(async (tx) => {
     await tx`update b2_outreach.booking set status = 'cancelled', updated_at = now() where id = ${bookingId}`;
     await tx`update core.lead set stage = 'engaged', next_step = 'Offer a new appointment', next_step_at = null where id = ${booking.lead_id} and stage = 'booked'`;

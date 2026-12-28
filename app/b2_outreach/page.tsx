@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { getT } from "@/app/language/server";
-import { calendarProvider } from "@/builds/b2_outreach/calendar";
 import { loadSettings, position, sql } from "@/builds/b2_outreach/context";
 import { listCallRequests } from "@/builds/b2_outreach/requests";
+import { CALLBACK, googleAccount, PROBLEMS, type Problem } from "@/builds/b2_outreach/google";
 import { mailbox as ownMailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
 import { blocked } from "@/shared/do-not-contact";
 import { CompanyLink } from "./company-link";
+import { GoogleCalendar } from "./google/controls";
+import { siteOrigin } from "./google/origin";
 import { DraftAll, SyncEvents } from "./controls";
 import css from "./outreach.module.css";
 
@@ -17,14 +19,14 @@ type Row = {
   next_step_at: Date | null; messages: number; approved: number; outcome: string | null; linkedin_page: string | null; blocked: boolean;
 };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string; google?: string }> }) {
   const t = await getT();
   const db = sql();
   const campaigns = await db<{ id: string; key: string; city: string; top_n: number }[]>`
     select id, key, city, coalesce((core.get_setting(id, 'outreach')->>'top_n')::int, 10) as top_n
       from core.campaign c where active order by exists (select 1 from core.lead where campaign_id = c.id) desc,
       coalesce(config->>'is_sample', 'false'), created_at desc`;
-  const wanted = (await searchParams).campaign;
+  const { campaign: wanted, google: problem } = await searchParams;
   const campaign = campaigns.find((c) => c.key === wanted) ?? campaigns[0];
   if (!campaign) return <main><h1>{t("Outreach")}</h1><p>{t("There is no active campaign yet.")}</p></main>;
   const rows = await db<Row[]>`
@@ -39,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const settings = await loadSettings(campaign.id);
   const requests = await listCallRequests(campaign.id, settings);
   const mailbox = ownMailbox();
-  const calendar = calendarProvider(settings.providers, settings.timeZone) !== null;
+  const google = await googleAccount();
   const { linkedin } = settings.outreach;
   const show = (date: Date) => t.date(date, { ...WHEN, timeZone: settings.timeZone });
   const top = rows.filter((r) => r.score !== null && r.rank <= campaign.top_n);
@@ -65,19 +67,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             <p><Link href="/b2_outreach/send">{t("Approved messages")}</Link></p>
           </article>
           <article className={css.card}>
-            <h3>{t("Google Calendar")} <span className={calendar ? css.approved : css.pending}>{calendar ? t("connected") : t("not connected")}</span></h3>
-            <p>{calendar ? t("The agent offers times that are free there, and bookings are saved there. The company gets no invitation.")
+            <h3>{t("Google Calendar")} <span className={google.connected ? css.approved : css.pending}>{google.connected ? t("connected") : t("not connected")}</span></h3>
+            {google.connected && google.calendar && <p>{google.calendar}</p>}
+            <p>{google.connected ? t("The agent offers times that are free there, and bookings are saved there. The company gets no invitation.")
               : t("The agent offers simulated times, and bookings are only saved in this app.")}</p>
-            {!calendar && (
-              <details><summary>{t("How to connect")}</summary>
-                <ol>
-                  <li>{t("In Google Cloud, create a project and enable the Google Calendar API.")} <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">{t("Open")}</a></li>
-                  <li>{t("Create a service account, and under Keys add a key of the type JSON. A file is downloaded.")} <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noreferrer">{t("Open")}</a></li>
-                  <li>{t("In Google Calendar, share the calendar with the email address of the service account. Choose \"Make changes to events\".")} <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">{t("Open")}</a></li>
-                  <li>{t("In Vercel, add two environment variables: GOOGLE_CALENDAR_ID with the calendar ID, and GOOGLE_SERVICE_ACCOUNT_KEY with the whole content of the file. Then redeploy.")}</li>
-                </ol>
-              </details>
-            )}
+            <GoogleCalendar ready={google.ready} connected={google.connected} callback={await siteOrigin() + CALLBACK} account={mailbox}
+              problem={!google.connected && problem && problem in PROBLEMS ? PROBLEMS[problem as Problem] : null} />
           </article>
           <article className={css.card}>
             <h3>LinkedIn</h3>

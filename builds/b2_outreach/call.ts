@@ -42,7 +42,7 @@ export async function startCall(leadId: string, options: { language: string; per
   let slots = offerSlots(timeZone, outreach.calendar, state);
   let checkedIn = "simulated";
   try {
-    const calendar = calendarProvider(providers, timeZone);
+    const calendar = await calendarProvider(providers, timeZone);
     if (calendar && slots.length) {
       const { minutes } = outreach.calendar;
       const busy = await calendar.busy(new Date(slots[0]), new Date(Date.parse(slots.at(-1)!) + minutes * 60_000));
