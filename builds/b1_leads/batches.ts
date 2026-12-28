@@ -43,19 +43,43 @@ export async function campaignOf(sql: Sql, cityLabel: string): Promise<string> {
   return key;
 }
 
-export type Source = { key: string; label: string; kind: "web" | "api" | "file"; ready: boolean };
+export type Source = { key: string; label: string; kind: "web" | "api" | "file"; ready: boolean; file_name: string | null; companies: number; uploaded_at: Date | null };
 export async function listSources(sql: Sql): Promise<Source[]> {
-  return sql<Source[]>`select key, s.label, s.kind, s.kind <> 'api' or c.source is not null as ready
-    from b1_leads.source s left join b1_leads.connection c on c.source = s.key order by s.kind = 'web' desc, s.kind = 'api' desc, s.created_at, s.label desc`;
+  return sql<Source[]>`select key, s.label, s.kind, case s.kind when 'api' then c.source is not null when 'file' then s.companies is not null else true end as ready,
+      s.file_name, coalesce(jsonb_array_length(s.companies), 0) as companies, s.uploaded_at
+    from b1_leads.source s left join b1_leads.connection c on c.source = s.key where s.removed_at is null
+    order by s.kind = 'web' desc, s.kind = 'api' desc, s.created_at, s.label desc`;
 }
 
-export async function addSource(sql: Sql, name: string): Promise<string> {
+export type ListFile = { name: string; rows: { name: string; domain: string | null }[] };
+const check = (file: ListFile) => { if (!file.rows.length) throw new Error("The file names no companies"); return file; };
+
+/** Saves an uploaded list under a label. The label of a removed list can be used again. */
+export async function addList(sql: Sql, name: string, file: ListFile): Promise<string> {
   const text = name.trim().replace(/\s+/g, " ");
   const key = slug(text).replaceAll("-", "_").slice(0, 40);
-  if (key.length < 2 || text.length > 60) throw new Error("Give the source a name of 2 to 60 characters");
-  const [row] = await sql`insert into b1_leads.source (key, label, kind) values (${key}, ${text}, 'file') on conflict do nothing returning key`;
-  if (!row) throw new Error("This source is already on the list");
+  if (key.length < 2 || text.length > 60) throw new Error("Give the list a label of 2 to 60 characters");
+  const { name: fileName, rows } = check(file);
+  const [row] = await sql`insert into b1_leads.source (key, label, kind, file_name, companies, uploaded_at) values (${key}, ${text}, 'file', ${fileName}, ${sql.json(rows)}, now())
+    on conflict (key) do update set label = excluded.label, file_name = excluded.file_name, companies = excluded.companies, uploaded_at = now(), removed_at = null
+      where source.kind = 'file' and source.removed_at is not null returning key`;
+  if (!row) throw new Error("This label is already on the list");
   return row.key;
+}
+
+export async function replaceList(sql: Sql, key: string, file: ListFile) {
+  const { name, rows } = check(file);
+  const done = await sql`update b1_leads.source set file_name = ${name}, companies = ${sql.json(rows)}, uploaded_at = now() where key = ${key} and kind = 'file' and removed_at is null`;
+  if (!done.count) throw new Error("Unknown source");
+}
+
+/** Deletes the uploaded companies and takes the label off the list. What batches found with it stays. */
+export async function removeList(sql: Sql, key: string) {
+  await sql.begin(async (tx) => {
+    const done = await tx`update b1_leads.source set removed_at = now(), file_name = null, companies = null, uploaded_at = null where key = ${key} and kind = 'file' and removed_at is null`;
+    if (!done.count) throw new Error("Unknown source");
+    await tx`delete from b1_leads.source s where key = ${key} and not exists (select 1 from b1_leads.batch b where b.source = s.key)`;
+  });
 }
 
 export type Batch = {

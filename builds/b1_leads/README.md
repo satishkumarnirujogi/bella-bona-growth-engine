@@ -18,7 +18,7 @@ Every search for new companies is a batch (`b1_leads.batch`, one per `core.run` 
 
 ## Where names come from
 
-`b1_leads.source` lists the sources. Firecrawl searches the web. Dealfront and Cognism are company databases (`databases.ts`), written from their public documentation and not yet tried with a real account. Any other tool works through a CSV export ("+ Add a source"). Whatever the source, each company is then checked on public pages, which uses Firecrawl credits.
+`b1_leads.source` lists the sources. Firecrawl searches the web. Dealfront and Cognism are company databases (`databases.ts`), written from their public documentation and not yet tried with a real account. Any other tool works through a CSV export: "+ Upload a list" saves it under a label, for use in any batch. Only company names and websites are read from the file. Removing a list deletes them; the label stays in the database, hidden, if a batch used it. Whatever the source, each company is then checked on public pages, which uses Firecrawl credits.
 
 Keys for Dealfront and Cognism are entered under `/b1_leads/connections`, tested, and stored encrypted in `b1_leads.connection`. The encryption key comes from the password in `DATABASE_URL_B1_LEADS`, so after changing that password the services have to be connected again.
 

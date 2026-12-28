@@ -49,3 +49,4 @@
 .facts dt { color: var(--muted); font-size: 0.875rem; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .cities + .scroll, .cities + p, .page > p + .scroll { margin-top: 1rem; }
+.batch .batch, .scroll .batch { margin-top: 0; }
