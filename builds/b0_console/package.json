@@ -1,5 +1,9 @@
 {
   "name": "b0_console",
   "version": "0.0.0",
-  "private": true
+  "private": true,
+  "dependencies": {
+    "mammoth": "^1.13.1",
+    "unpdf": "^3.1.0"
+  }
 }

@@ -64,6 +64,8 @@ export function textProvider(setting: ProviderSetting, use: "draft" | "talk" | "
       const response = await post("/chat/completions", {
         model,
         messages,
+        // The rules, facts and documents are the same on every turn of a call, so they are read from the cache.
+        ...(use === "talk" && model.startsWith("anthropic/") && { cache_control: { type: "ephemeral" } }),
         max_tokens: use === "talk" ? 400 : 3000,
         reasoning: use === "draft" ? { effort: "low" } : { enabled: false },
         ...(jsonSchema && {

@@ -36,16 +36,16 @@ const DEFAULT_PRODUCT = [
 ];
 
 /** How calls are made, and when somebody who asked for one in the lunch calculator is due. Edited at /b0_console/settings. */
-export type CallRules = { requests: boolean; wait_minutes: number; from: string; to: string; native_voice: boolean };
-const DEFAULT_CALL: CallRules = { requests: true, wait_minutes: 15, from: "09:00", to: "17:00", native_voice: false };
+export type CallRules = { requests: boolean; wait_minutes: number; from: string; to: string; native_voice: boolean; instructions: string };
+const DEFAULT_CALL: CallRules = { requests: true, wait_minutes: 15, from: "09:00", to: "17:00", native_voice: false, instructions: "" };
 
 /** An empty answer means that the company has not published it. */
 export type CompanyFact = { topic: string; answer: string; source_url: string };
 
 export async function loadSettings(campaignId: string) {
-  const [row] = await sql()<{ outreach: Partial<Outreach> & { call?: Partial<CallRules> & { languages?: string[] } }; company_facts: CompanyFact[] | null; brand: Record<string, unknown>; providers: ProviderSetting; city: string; language: string; config: Record<string, unknown> }[]>`
+  const [row] = await sql()<{ outreach: Partial<Outreach> & { call?: Partial<CallRules> & { languages?: string[] } }; company_facts: CompanyFact[] | null; call_documents: { name: string; text: string }[] | null; brand: Record<string, unknown>; providers: ProviderSetting; city: string; language: string; config: Record<string, unknown> }[]>`
     select core.get_setting(id, 'outreach') as outreach, core.get_setting(id, 'brand') as brand,
-           core.get_setting(id, 'company_facts') as company_facts,
+           core.get_setting(id, 'company_facts') as company_facts, core.get_setting(id, 'call_documents') as call_documents,
            coalesce(core.get_setting(id, 'providers'), '{}') as providers, city, language, config
       from core.campaign where id = ${campaignId}`;
   const outreach: Outreach = {
@@ -66,6 +66,7 @@ export async function loadSettings(campaignId: string) {
       ...row.brand,
     } as Record<string, unknown>,
     companyFacts: row.company_facts ?? [], // only the call uses them: the drafts were tuned without
+    callDocuments: row.call_documents ?? [],
     providers: row.providers,
     timeZone: (row.config.time_zone as string | undefined) ?? "Europe/Berlin",
     state: row.config.state as string | undefined, // decides the public holidays, for example "BY"

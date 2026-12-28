@@ -3,10 +3,13 @@ import { startTransition as startSave, useActionState, useState } from "react";
 import { useT } from "@/app/language/client";
 import type { Text } from "@/app/language";
 import type { Settings } from "@/builds/b0_console/settings";
+import { MAX_INSTRUCTIONS } from "@/builds/b0_console/document-limits";
+import type { CallDocument } from "@/builds/b0_console/documents";
 import { save } from "../actions";
+import { Documents } from "./documents";
 import css from "./settings.module.css";
 
-export function SettingsForm({ settings: { prices, facts, call, calendar, linkedin } }: { settings: Settings }) {
+export function SettingsForm({ settings: { prices, facts, call, calendar, linkedin }, documents }: { settings: Settings; documents: CallDocument[] }) {
   const t = useT();
   const [result, action, busy] = useActionState(save, {});
   const [rows, setRows] = useState(() => facts.map((fact, id) => ({ ...fact, id })));
@@ -29,7 +32,7 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
 
       <section>
         <h2>{t("Company facts and policies")}</h2>
-        <p>{t("Besides the prices and offer above, the call agent may only say what stands here. If an answer is empty, it says that a colleague will follow up.")}</p>
+        <p>{t("Besides the prices and offer above, the call agent may only say what stands here or in the policy documents below. If an answer is empty, it says that a colleague will follow up.")}</p>
         {rows.map((fact) => (
           <div key={fact.id} className={css.fact} data-unknown={!fact.answer || undefined}>
             <label>{t("Topic")}<textarea name="topic" rows={1} defaultValue={fact.topic} /></label>
@@ -42,6 +45,16 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
           </div>
         ))}
         <button type="button" onClick={() => setRows([...rows, { topic: "", answer: "", source_url: "", id: Math.max(0, ...rows.map((r) => r.id)) + 1 }])}>{t("Add a fact")}</button>
+      </section>
+
+      <section>
+        <h2>{t("What the call agent should know and do")}</h2>
+        <label className={css.instructions}>{t("Instructions for the agent")}
+          <textarea name="instructions" rows={5} maxLength={MAX_INSTRUCTIONS} defaultValue={call.instructions}
+            placeholder={t("For example: Ask about allergies before you book a tasting. Mention the reusable packaging.")} />
+        </label>
+        <p>{t("The agent follows these in every call, in any language you write them. Some rules always stay: it says that it is an AI and that the call is recorded, invents nothing and accepts a no.")}</p>
+        <Documents documents={documents} />
       </section>
 
       <section>
