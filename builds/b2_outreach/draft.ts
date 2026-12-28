@@ -1,4 +1,5 @@
 import "server-only";
+import { assertMayContact } from "@/shared/do-not-contact";
 import type { ChatMessage } from "@/shared/ports";
 import { checkMessages, type DraftMessage } from "./check";
 import { describe, grounding, loadLead, loadSettings, pickPersona, sql } from "./context";
@@ -32,6 +33,7 @@ export type DraftOptions = { reader?: string; role?: string; brief?: string };
 /** Writes (or rewrites) the sequence of one lead and asks for approval of every message. */
 export async function draftSequence(leadId: string, options: DraftOptions = {}): Promise<{ steps: number }> {
   const db = sql();
+  await assertMayContact(db, leadId);
   const { lead, contact: found } = await loadLead(leadId);
   const { outreach, brand, providers } = await loadSettings(lead.campaign_id);
   const [old] = await db<{ id: string; persona: string; role: string | null; brief: string | null; contact_id: string | null }[]>`select id, persona, role, brief, contact_id from b2_outreach.sequence where lead_id = ${leadId}`;

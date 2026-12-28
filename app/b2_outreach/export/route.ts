@@ -1,5 +1,6 @@
 import { getT } from "@/app/language/server";
 import { position, sql } from "@/builds/b2_outreach/context";
+import { blocked } from "@/shared/do-not-contact";
 import { requireStaff } from "@/shared/require-staff";
 
 type Row = {
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
       join (select v.*, ${position()} as place from core.v_lead v) v on v.lead_id = s.lead_id join core.vocab p on p.kind = 'persona' and p.key = s.persona
       left join core.contact k on k.id = s.contact_id
       left join core.approval a on a.subject_type = 'message' and a.subject_id = m.id and a.content_hash = m.content_hash
-     where v.campaign_key = ${campaign} order by v.place, m.step`;
+     where v.campaign_key = ${campaign} and v.company_id not in (select company_id from ${blocked(sql())} b) order by v.place, m.step`;
   const { lang } = await getT();
   let text = `# Outreach sequences: ${campaign}\n\nDrafts only. Nothing was sent.\n`;
   for (const [i, r] of rows.entries()) {
