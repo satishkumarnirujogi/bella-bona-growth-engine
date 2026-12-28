@@ -197,6 +197,9 @@ test("credits: a batch never goes over its limit and leaves the rest waiting", a
   assert.equal(status, "done", last);
   assert.ok(spent > 0 && spent <= 24, `spent ${spent}`);
   assert.equal(stats.credits, spent, "what the batch reports is what was spent");
+  const booked = await sql`select kind, credits::float, found from b1_leads.cost_entry where run_id = ${run}`;
+  assert.equal(booked.reduce((sum, e) => sum + e.credits, 0), spent, "every credit belongs to a search or a company");
+  assert.ok(booked.some((e) => e.kind === "company" && e.credits > 0) && booked.some((e) => e.kind === "search" && e.found > 0));
   assert.deepEqual(cursor.tasks.map((t: any) => t.query)[0], "Teststadt Unternehmen software Mitarbeiter");
   const [{ n }] = await sql`select count(*)::int as n from b1_leads.candidate c join core.campaign k on k.id = c.campaign_id where k.key = ${key} and status = 'working'`;
   assert.equal(n, 0);

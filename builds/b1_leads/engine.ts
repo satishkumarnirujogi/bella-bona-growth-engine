@@ -16,7 +16,9 @@ type Task = { kind: "web" | "job" | "database"; query: string; signalType: strin
 type Cursor = { tasks: Task[]; next: number; maxCompanies: number; targetLeads: number | null; credits: number | null; again?: string[] };
 type Fact = { key: string; value: any; confidence: number; estimate?: boolean; url?: string; note?: string };
 type Source = { url: string; text: string; own: boolean };
-type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[]; meter: Meter };
+type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[]; meter: Meter; choose: (meter: Meter) => Providers; item?: Item };
+/** What a cost belongs to: one search, one company, or another step of the run. */
+type Item = { kind: "search" | "company" | "other"; name: string };
 type Pick = (setting: any, country: string, meter: Meter) => Providers;
 export type Progress = { runId: string; done: boolean; phase: string; message: string };
 
@@ -145,9 +147,11 @@ export async function endRun(sql: Sql, key: string): Promise<number> {
 }
 
 async function context(sql: Sql, run: string, campaign: Campaign, pick: Pick, meter = new Meter()): Promise<Context> {
+  const providers = await setting(sql, campaign.id, "providers");
+  const choose = (m: Meter) => pick(providers, campaign.country, m);
   return {
-    sql, run, campaign, meter,
-    use: pick(await setting(sql, campaign.id, "providers"), campaign.country, meter),
+    sql, run, campaign, meter, choose,
+    use: choose(meter),
     icp: await setting<Icp>(sql, campaign.id, "icp"),
     weights: await setting<Weights>(sql, campaign.id, "scoring"),
     vocab: await sql<Vocab[]>`select kind, key, label, config from core.vocab where active`,
@@ -168,7 +172,7 @@ export async function step(sql: Sql, runId: string, pick: Pick): Promise<Progres
   const meter = new Meter(cursor.credits == null ? Infinity : cursor.credits - Number(run.stats.credits ?? 0));
   const ctx = await context(sql, runId, await loadCampaign(sql, run.key), pick, meter);
   try {
-    return (await discoverStep(ctx, cursor)) ?? (cursor.again ? null : await sortStep(ctx)) ?? (await enrichStep(ctx, cursor)) ?? (await finish(ctx));
+    return (await discoverStep(ctx, cursor)) ?? (cursor.again ? null : await sortStep({ ...ctx, item: { kind: "other", name: "sort" } })) ?? (await enrichStep(ctx, cursor)) ?? (await finish(ctx));
   } catch (error) {
     await count(ctx, {}).catch(() => {}); // keeps the credit count right
     if (error instanceof LimitReached) return finish(ctx, "The credit limit is reached. ");
@@ -178,8 +182,23 @@ export async function step(sql: Sql, runId: string, pick: Pick): Promise<Progres
   }
 }
 
+/** Does one piece of work and books what it costs under its own name, also when it fails. */
+async function booked<T>(ctx: Context, item: Item, work: (ctx: Context) => Promise<T>): Promise<T> {
+  const meter = ctx.meter.fork();
+  const own: Context = { ...ctx, meter, use: ctx.choose(meter), item };
+  await book(own, 0, 0);
+  try { return await work(own); }
+  finally { await count(own, {}).catch(() => {}); } // a call that failed after it was paid
+}
+
+async function book({ sql, run, item }: Context, credits: number, costUsd: number, found = 0) {
+  if (item) await sql`insert into b1_leads.cost_entry as e (run_id, kind, item, credits, cost_usd, found) values (${run}, ${item.kind}, ${item.name}, ${credits}, ${costUsd}, ${found})
+    on conflict (run_id, kind, item) do update set credits = e.credits + excluded.credits, cost_usd = e.cost_usd + excluded.cost_usd, found = e.found + excluded.found`;
+}
+
 async function count(ctx: Context, stats: Record<string, number>, costUsd = 0) {
   const credits = ctx.meter.take();
+  if (credits || costUsd) await book(ctx, credits, costUsd);
   await ctx.sql`update core.run set cost_usd = cost_usd + ${costUsd}, error = null, stats = stats || (
       select jsonb_object_agg(e.key, coalesce((stats->>e.key)::numeric, 0) + e.value::numeric)
       from jsonb_each_text(${ctx.sql.json({ credits, ...stats })}) e) where id = ${ctx.run}`;
@@ -258,9 +277,11 @@ async function discoverStep(ctx: Context, cursor: Cursor): Promise<Progress | nu
       return null;
     }
   }
-  if (task.kind === "database") await discoverFromDatabase(ctx, task, cursor.maxCompanies * 3);
-  else if (task.kind === "job") await discoverFromJobs(ctx, task);
-  else await discoverFromWeb(ctx, task);
+  await booked(ctx, { kind: "search", name: task.query || task.source || task.kind }, async (own) => {
+    if (task.kind === "database") await discoverFromDatabase(own, task, cursor.maxCompanies * 3);
+    else if (task.kind === "job") await discoverFromJobs(own, task);
+    else await discoverFromWeb(own, task);
+  });
   await sql`update core.run set cursor = jsonb_set(cursor, '{next}', ${sql.json(cursor.next + 1)}) where id = ${ctx.run} and (cursor->>'next')::int = ${cursor.next}`;
   return { runId: ctx.run, done: false, phase: "find", message: `Searched ${cursor.next + 1} of ${cursor.tasks.length}: ${task.query}` };
 }
@@ -284,6 +305,7 @@ async function saveCandidate(sql: Sql, campaign: string, run: string, c: Named):
 async function addCandidate(ctx: Context, name: string, foundAt: string, ads: Ad[] = [], article: string | null = null, domain: string | null = null) {
   const result = await saveCandidate(ctx.sql, ctx.campaign.id, ctx.run, { name, foundAt, ads, article, domain });
   if (result === "known") await count(ctx, { known: 1 });
+  if (result === "new") await book(ctx, 0, 0, 1);
   return result;
 }
 
@@ -385,7 +407,7 @@ async function enrichStep(ctx: Context, cursor: Cursor): Promise<Progress | null
   }
   const settled = await Promise.allSettled(batch.map(async (c) => {
     try {
-      const reason = await enrich(ctx, c);
+      const reason = await booked(ctx, { kind: "company", name: c.id }, (own) => enrich(own, c));
       await sql`update b1_leads.candidate set status = ${reason ? "rejected" : "qualified"}, reason = ${reason}, updated_at = now(),
         checked_run_id = coalesce(checked_run_id, ${ctx.run}) where id = ${c.id}`;
       return `${c.name}: ${reason ?? "qualified"}`;

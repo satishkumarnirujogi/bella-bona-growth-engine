@@ -1,0 +1,62 @@
+.page { max-width: 84rem; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.button { composes: button from global; }
+.cities { composes: segments from global; }
+.muted { color: var(--muted); font-size: 0.875rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: 1rem; margin: 1.25rem 0; }
+.tile { composes: card from global; }
+.tile dt { color: var(--muted); font-size: 0.9rem; }
+.tile dd { margin: 0.15rem 0 0; font-size: 1.9rem; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
+.tile small { display: block; margin-top: 0.35rem; color: var(--muted); font-size: 0.85rem; font-weight: 400; letter-spacing: 0; line-height: 1.4; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1rem; }
+.card { composes: card from global; margin: 0 0 1rem; min-width: 0; }
+.card h2 { font-size: 1.2rem; margin-bottom: 0.25rem; }
+.card > p { margin: 0 0 0.75rem; }
+.scroll { overflow-x: auto; }
+.scroll td, .scroll th { white-space: nowrap; }
+.scroll td:first-child { white-space: normal; min-width: 12rem; }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.tag { composes: tag from global; }
+
+.chart { --part-0: #0f7d57; --part-1: #d9669a; margin: 0; padding-top: 0.5rem; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; margin: 0 0 1.5rem; padding: 0; list-style: none; font-size: 0.85rem; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 0.4rem; }
+.legend i { width: 0.7rem; height: 0.7rem; border-radius: 3px; }
+.chart i[data-part="0"] { background: var(--part-0); }
+.chart i[data-part="1"] { background: var(--part-1); }
+.plot { position: relative; height: 13rem; margin: 1.5rem 0 0 4rem; }
+.grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.grid span { position: absolute; right: 100%; margin-right: 0.6rem; transform: translateY(-50%); color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.columns { position: absolute; inset: 0; display: flex; }
+.slot { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.slot:hover .stack i, .slot:focus-visible .stack i { filter: brightness(1.12); }
+.stack { position: relative; display: flex; flex-direction: column; gap: 2px; width: min(24px, 80%); min-height: 2px; }
+.stack i { display: block; flex-basis: 0; min-height: 1px; }
+.stack b + i { border-radius: 4px 4px 0 0; }
+.stack i:first-child { border-radius: 4px 4px 0 0; }
+.stack b { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); padding-bottom: 0.2rem; font-size: 0.85rem; font-weight: 500; white-space: nowrap; }
+.labels { display: flex; margin: 0.4rem 0 0 4rem; color: var(--muted); font-size: 0.8rem; }
+.labels span { flex: 1 1 0; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+.tip { position: absolute; z-index: 2; bottom: 1rem; width: max-content; max-width: 15rem; display: grid; gap: 0.1rem; padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: var(--radius-small); background: #fff; box-shadow: 0 6px 20px rgb(4 48 32 / 14%); font-size: 0.85rem; pointer-events: none; }
+.tip[data-side="right"] { left: calc(50% + 18px); }
+.tip[data-side="left"] { right: calc(50% + 18px); }
+.tip strong { font-size: 1.05rem; font-weight: 600; }
+.tip small { color: var(--muted); }
+
+.bars { display: grid; gap: 0.9rem; margin: 0.5rem 0 0; }
+.bars div { display: grid; gap: 0.25rem; }
+.bars dt { display: flex; justify-content: space-between; gap: 1rem; }
+.bars dd { margin: 0; height: 10px; }
+.bars dd i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: #0f7d57; }
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  .page { padding: 0; font-size: 10pt; }
+  .actions, .cities { display: none; }
+  .card, .tile, .chart { break-inside: avoid; }
+  .long { break-inside: auto; }
+  .scroll { overflow: visible; }
+  .page td, .page th { padding: 0.25rem 0.4rem; }
+  .chart i, .bars i { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

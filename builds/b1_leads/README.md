@@ -36,6 +36,8 @@ Companies that do not fit stay in `b1_leads.candidate` with the reason.
 | On a schedule | `POST /b1_leads/run?campaign=nuremberg&every_days=7&companies=8&credits=100` every few minutes, with the console password (basic auth). Not set up yet. |
 | For another city | Pick it in the "New batch" form, or add a `core.campaign` row |
 
+Costs: `core.run` holds the total of a run. `b1_leads.cost_entry` splits it into each search and each checked company (`booked` in `engine.ts`). Runs before 28 December 2026 have only the total. The Costs page shows both.
+
 Campaign `config` keys it reads: `nearby_towns`, `radius_km`, `city_aliases`, `postcode_prefixes` (such as `["90","91"]`, because town names repeat), `target_leads` (60), `max_companies` (160).
 Extra keys in the `icp` setting: `hq_share` (0.4), `group_min` (2500), `signal_max_age_days` (540), `persona_order`.
 

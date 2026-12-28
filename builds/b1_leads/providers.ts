@@ -25,20 +25,22 @@ export class LimitReached extends ProviderError {
 
 /** Counts search credits and refuses a call that could go over the limit. */
 export class Meter {
-  private held = 0;
   private spent = 0;
-  constructor(private left = Infinity) {}
-  get remaining() { return this.left - this.held; }
+  private pool: { left: number; held: number };
+  constructor(limit: number | Meter = Infinity) { this.pool = limit instanceof Meter ? limit.pool : { left: limit, held: 0 }; }
+  /** Counts on its own but draws on the same limit, so that work done side by side can be told apart. */
+  fork() { return new Meter(this); }
+  get remaining() { return this.pool.left - this.pool.held; }
   async use<T>(most: number, call: () => Promise<{ value: T; credits: number }>): Promise<T> {
     if (most > this.remaining) throw new LimitReached();
-    this.held += most;
+    this.pool.held += most;
     try {
       const { value, credits } = await call();
-      this.left -= credits;
+      this.pool.left -= credits;
       this.spent += credits;
       return value;
     } finally {
-      this.held -= most;
+      this.pool.held -= most;
     }
   }
   /** Credits used since the last call of this. */
