@@ -87,6 +87,8 @@
 
 .memo, .inbox { max-width: 50rem; margin: 0 auto; padding: 2.5rem clamp(1rem, 4vw, 3rem); background: var(--panel); min-height: 100vh; }
 .inbox { max-width: none; font-size: 0.95rem; }
+/* The inbox is a staff page, so it takes the staff look (app/DESIGN.md) instead of the calculator's. */
+.site:has(> .inbox) { background: none; font-family: "Figtree Variable", system-ui, sans-serif; --ink: #141414; --soft: #5f6b64; --line: #e2e5e2; }
 .memo h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); max-width: none; margin-bottom: 1.25rem; }
 .memo h2 { font-size: 1.15rem; margin: 1.75rem 0 0.4rem; }
 .memo ul, .memo ol { padding-left: 1.2rem; margin: 0; }
@@ -100,7 +102,8 @@
 .small h2 { font-size: 1rem; }
 .scroll { overflow-x: auto; }
 .print { float: right; margin-left: 1rem; }
-.inbox h1 { font-size: 2rem; margin-bottom: 1.5rem; }
+.inbox h1 { font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; margin-bottom: 1.5rem; }
+.inbox a { color: #024930; }
 .inbox td { vertical-align: top; }
 .inbox td:not(:first-child) { min-width: 12rem; }
 

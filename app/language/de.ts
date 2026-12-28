@@ -4,11 +4,12 @@
 export const ui = {
   // Start page and shared
   "Growth engine": "Growth Engine",
-  "Build": "Baustein",
-  "Database": "Datenbank",
   "Wrong login: {login}": "Falscher Login: {login}",
   "Connected, sees {n} leads": "Verbunden, sieht {n} Leads",
   "Not connected (see the server log)": "Nicht verbunden (siehe Server-Log)",
+  "Pages": "Seiten",
+  "Build": "Baustein",
+  "Database": "Datenbank",
   "Page not found": "Seite nicht gefunden",
   "Back to the start page": "Zurück zur Startseite",
   "City": "Stadt",
@@ -21,7 +22,6 @@ export const ui = {
 
   // Today
   "Today": "Heute",
-  "Tools": "Werkzeuge",
   "Loading…": "Wird geladen …",
   "Nothing needs you right now.": "Gerade wartet nichts auf dich.",
   "1 thing needs you.": "1 Sache wartet auf dich.",
@@ -413,6 +413,7 @@ export const ui = {
   "Rejected": "Abgelehnt",
 
   // Lead magnet inbox
+  "Open the lunch calculator": "Mittagsrechner öffnen",
   "Lead magnet inbox": "Eingang des Rechners",
   "Sign in": "Anmelden",
   "Nothing yet. Fill in the calculator form and it appears here.": "Noch nichts. Sobald jemand das Formular im Rechner ausfüllt, erscheint es hier.",

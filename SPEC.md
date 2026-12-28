@@ -37,6 +37,7 @@ The tables in `supabase/migrations/*_core.sql` are the source of truth for colum
 10. **The browser never talks to the database.** Only server code does, through `db("<build>")` from `shared/db.ts`, and secrets stay in environment variables.
 11. **Only the lead magnet is public.** `proxy.ts` asks for `CONSOLE_PASSWORD` on every path outside `/b4_inbound`. Also call `requireStaff()` from `shared/require-staff.ts` first in every server action and route handler that is not public, because a server action can be reached from any path.
 12. **Show every page in German and English.** Write staff texts as `t("English text")` and add the German to `app/language/de.ts`; a missing text fails the type check. `t` comes from `getT()` (`app/language/server.ts`) or `useT()` (`app/language/client.tsx`). Wrap text from the database in `t.stored()`. Keep saving English. Public pages use `LanguageLinks` and set no cookie. A draft in another language can carry an English reading version as `english_subject` and `english_body` in the `preview` of its `core.approval` row; the approved text stays the original.
+13. **Use the shared look on staff pages.** Colours, buttons, forms, cards, tags and tabs come from `app/globals.css`, which follows bellabona.com. Read `app/DESIGN.md` before you style a page, and never write a colour code in a build's CSS that has a name there. A new staff page also gets a line in `app/shell.tsx`.
 
 ## 3. Changing things safely
 

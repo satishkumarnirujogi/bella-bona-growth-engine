@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { Text } from "@/app/language";
-import { LanguageSwitch } from "@/app/language/client";
 import { getT } from "@/app/language/server";
 import { db } from "@/shared/db";
 import { isStaff } from "@/shared/staff";
@@ -21,7 +20,7 @@ export default async function Page() {
   const time = (date: Date) => t.date(date, { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" });
   if (!isStaff((await headers()).get("authorization"))) {
     // A plain link, because the browser has to open this address itself to ask for the password.
-    return <main className={styles.memo} lang={t.lang}><LanguageSwitch /><h1>{t("Lead magnet inbox")}</h1><p><a className={styles.primary} href="/b4_inbound/signin">{t("Sign in")}</a></p></main>;
+    return <main className={styles.memo} lang={t.lang}><h1>{t("Lead magnet inbox")}</h1><p><a className={styles.primary} href="/b4_inbound/signin">{t("Sign in")}</a></p></main>;
   }
   const rows = await db("b4_inbound")<{
     id: string; created_at: Date; is_test: boolean; inputs: Inputs; result: Saved; email_status: keyof typeof EMAIL;
@@ -46,8 +45,8 @@ export default async function Page() {
 
   return (
     <main className={styles.inbox} lang={t.lang}>
-      <LanguageSwitch />
       <h1>{t("Lead magnet inbox")}</h1>
+      <p><a href="/b4_inbound">{t("Open the lunch calculator")}</a></p>
       {rows.length === 0 && <p>{t("Nothing yet. Fill in the calculator form and it appears here.")}</p>}
       <div className={styles.scroll}>
         {rows.length > 0 && (

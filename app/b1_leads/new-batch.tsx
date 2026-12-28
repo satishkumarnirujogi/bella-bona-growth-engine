@@ -1,6 +1,6 @@
 "use client";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useT } from "@/app/language/client";
 import type { Source } from "@/builds/b1_leads/batches";
@@ -61,7 +61,7 @@ export function NewBatch({ campaign, city, cities, sources, terms: standard, ind
     }}>
       <div className={styles.fields}>
         <label>{t("City")}
-          <input list="cities" value={place} required onFocus={(e) => e.target.select()} onChange={(e) => setPlace(e.target.value)} />
+          <input list="cities" value={place} required placeholder={city} onFocus={() => setPlace("")} onBlur={() => setPlace((now) => now || city)} onChange={(e) => setPlace(e.target.value)} />
           <datalist id="cities">{cities.map((c) => <option key={c} value={c} />)}</datalist>
         </label>
         <label>{t("Search in")}
@@ -146,7 +146,7 @@ export function RunAgain({ city, source, keywords, terms, companies, credits }: 
   const [error, setError] = useState("");
   return (
     <>
-      <button className={styles.quiet} disabled={busy} onClick={() => start(async () => {
+      <button disabled={busy} onClick={() => start(async () => {
         const reply = await newBatch(city, { source, keywords, companies, credits, ...(terms && { terms }) });
         if (reply.error) setError(reply.error); else router.push(`/b1_leads?campaign=${encodeURIComponent(reply.campaign!)}&go=1`);
       })}>{t("Run again (up to {n} credits)", { n: credits })}</button>

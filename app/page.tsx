@@ -57,7 +57,7 @@ async function Work() {
     <>
       <p className={css.lead}>{total === 0 ? t("Nothing needs you right now.") : total === 1 ? t("1 thing needs you.") : t("{n} things need you.", { n: total })}</p>
       {calls.length > 0 && (
-        <section>
+        <section className={css.panel}>
           <h2>{t("Calls people asked for")} <span>{calls.length}</span></h2>
           <ul>{calls.map((c) => (
             <li key={c.lead_id}>
@@ -69,7 +69,7 @@ async function Work() {
         </section>
       )}
       {due.length > 0 && (
-        <section>
+        <section className={css.panel}>
           <h2>{t("Tasks for today")} <span>{due.length}</span></h2>
           <ul>{due.map((d) => (
             <li key={d.task_id ?? `n${d.lead_id}`}>
@@ -81,7 +81,7 @@ async function Work() {
         </section>
       )}
       {drafts > 0 && (
-        <section>
+        <section className={css.panel}>
           <h2>{t("Drafts to approve")} <span>{drafts}</span></h2>
           <ul>{groups.slice(0, SHOWN).map((g) => {
             const best = g.items.flatMap((i) => i.reasons).find((r) => r.kind === "news") ?? g.items.flatMap((i) => i.reasons)[0];
@@ -105,16 +105,6 @@ export default async function Home() {
   const t = await getT();
   return (
     <main className={css.page}>
-      <nav className={css.tools} aria-label={t("Tools")}>
-        <Link href="/b0_console/companies">{t("Companies")}</Link>
-        <Link href="/b0_console">{t("Approvals")}</Link>
-        <Link href="/b1_leads">{t.stored("Lead engine")}</Link>
-        <Link href="/b2_outreach">{t("Outreach")}</Link>
-        <Link href="/b3_creative">{t.stored("Creative engine")}</Link>
-        <Link href="/b4_inbound">{t.stored("Lead magnet")}</Link>
-        <Link href="/b0_console/do-not-contact">{t("Do-not-contact list")}</Link>
-        <Link href="/b0_console/settings">{t("Settings")}</Link>
-      </nav>
       <h1>{t("Today")}</h1>
       <Suspense fallback={<p>{t("Loading…")}</p>}><Work /></Suspense>
       <Suspense><Status /></Suspense>

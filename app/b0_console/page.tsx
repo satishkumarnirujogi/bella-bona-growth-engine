@@ -15,7 +15,6 @@ export default async function Page() {
   const count = groups.reduce((sum, g) => sum + g.items.length, 0);
   return (
     <main>
-      <p><Link href="/">{t("Today")}</Link> · <Link href="/b0_console/companies">{t("Companies")}</Link> · <Link href="/b0_console/settings">{t("Settings")}</Link></p>
       <h1>{t("Approvals")}</h1>
       <p>{count === 0 ? t("Nothing is waiting for you.") : count === 1 ? t("1 draft is waiting. Approving unlocks a draft. It does not send anything.")
         : t("{n} drafts are waiting. Approving unlocks a draft. It does not send anything.", { n: count })}</p>
