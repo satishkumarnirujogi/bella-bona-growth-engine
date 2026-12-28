@@ -19,6 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const { outreach: { linkedin }, timeZone } = await loadSettings(campaign.id);
   const { notes, toWrite, noPerson, doneToday } = await loadQueue(campaign.id, timeZone);
   const open = notes.filter((n) => !n.done_at), done = notes.filter((n) => n.done_at);
+  const ready = open.filter((n) => n.status === "approved").length, waiting = open.filter((n) => n.status === "pending").length;
   const left = Math.max(0, linkedin.daily_limit - doneToday);
 
   return (
@@ -28,6 +29,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       <h1>{t("Connection notes for {city}", { city: campaign.city })}</h1>
       <p>{t("LinkedIn forbids tools that send connection requests by themselves. So the app writes the notes, and a colleague sends them one by one from their own profile.")}</p>
       <ol>
+        <li>{t("Approve the note on the Approvals page.")}</li>
         <li>{t("Copy the note.")}</li>
         <li>{t("Find the person on LinkedIn, press Connect and paste the note.")}</li>
         <li>{t("Mark it as done here.")}</li>
@@ -36,17 +38,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       <p><small>{t("Free LinkedIn accounts can add a note to only a few requests a month. For more, the colleague needs a paid account.")}</small></p>
       <div className={css.bar}>
         {toWrite > 0 && <WriteNotes campaignId={campaign.id} count={Math.min(10, toWrite)} />}
-        <span>{t("{n} companies still have no note.", { n: toWrite })} {noPerson > 0 && t("{n} have no named person, so there is nobody to connect with.", { n: noPerson })}</span>
+        <span>{t("{n} companies still need a note.", { n: toWrite })} {noPerson > 0 && t("{n} have no named person, so there is nobody to connect with.", { n: noPerson })}</span>
       </div>
+      {waiting > 0 && <p>{t("Notes waiting for approval: {n}", { n: waiting })} <Link href="/b0_console">{t("Approvals")}</Link></p>}
       {open.map((n, i) => {
         const text = n.body.replaceAll("{{name}}", n.contact_name);
         return (
           <article key={n.lead_id} className={css.card}>
-            <h3>{n.contact_name}{n.role_title && `, ${n.role_title}`}</h3>
+            <h3>{n.contact_name}{n.role_title && `, ${n.role_title}`} <span className={css[n.status]}>{t.stored(n.status)}</span></h3>
             <p>#{n.rank} <Link href={`/b2_outreach/lead/${n.lead_id}`}>{n.company_name}</Link> · <CompanyLink page={n.linkedin_page} name={n.company_name} /></p>
             <p className={css.body}>{text}</p>
             <small>{t("{n} of {limit} characters", { n: text.length, limit: NOTE_LIMIT })}</small>
-            <NoteTools leadId={n.lead_id} body={n.body} text={text} search={`${n.contact_name} ${n.company_name}`} done={false} locked={i >= left} />
+            {n.status === "rejected" && <p>{t("What should change")}: {n.review}</p>}
+            <NoteTools leadId={n.lead_id} body={n.body} text={text} search={`${n.contact_name} ${n.company_name}`} done={false} approved={n.status === "approved"} locked={i >= left && i < ready} />
           </article>
         );
       })}
@@ -56,7 +60,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           {done.map((n) => (
             <div key={n.lead_id} className={css.bar}>
               <span>{n.contact_name}, {n.company_name} · {t.date(n.done_at!, { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-              <NoteTools leadId={n.lead_id} body={n.body} text="" search="" done locked={false} />
+              <NoteTools leadId={n.lead_id} body={n.body} text="" search="" done approved locked={false} />
             </div>
           ))}
         </details>

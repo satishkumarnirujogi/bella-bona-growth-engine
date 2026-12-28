@@ -30,7 +30,7 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 
 ## LinkedIn
 
-- `/b2_outreach/linkedin` is a list of connection notes that a colleague sends by hand (`notes.ts`). The app never contacts LinkedIn, because its terms forbid automated requests. A note has at most 200 characters with the real name, and `outreach.linkedin.daily_limit` (default 15, all cities together) caps how many can be ticked off per day.
+- `/b2_outreach/linkedin` is a list of connection notes that a colleague sends by hand (`notes.ts`). The app never contacts LinkedIn, because its terms forbid automated requests. A note waits on the Approvals page like any draft (`subject_type = 'connection_note'`, the subject is the lead), and only an approved one can be copied or ticked off. A note has at most 200 characters with the real name, and `outreach.linkedin.daily_limit` (default 15, all cities together) caps how many can be ticked off per day.
 - A company links to its LinkedIn page only if the fact `linkedin_page` exists, taken from a link on the company's own website. Otherwise the link is a search with the name filled in.
 
 ## The calendar and the booking form

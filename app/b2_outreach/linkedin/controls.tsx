@@ -17,7 +17,7 @@ export function WriteNotes({ campaignId, count }: { campaignId: string; count: n
   );
 }
 
-export function NoteTools({ leadId, body, text, search, done, locked }: { leadId: string; body: string; text: string; search: string; done: boolean; locked: boolean }) {
+export function NoteTools({ leadId, body, text, search, done, approved, locked }: { leadId: string; body: string; text: string; search: string; done: boolean; approved: boolean; locked: boolean }) {
   const t = useT();
   const { busy, error, run } = useAction();
   const [editing, setEditing] = useState(false);
@@ -39,9 +39,9 @@ export function NoteTools({ leadId, body, text, search, done, locked }: { leadId
   return (
     <>
       <div className={css.bar}>
-        <button onClick={() => navigator.clipboard.writeText(text).then(() => setCopied("Copied."), () => setCopied("The browser did not allow copying."))}>{t("Copy text")}</button>
+        {approved && <><button onClick={() => navigator.clipboard.writeText(text).then(() => setCopied("Copied."), () => setCopied("The browser did not allow copying."))}>{t("Copy text")}</button>
         <a target="_blank" rel="noreferrer" href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(search)}`}>{t("Find on LinkedIn")}</a>
-        <button disabled={busy || locked} onClick={() => run(() => tickNote(leadId, true))}>{t("Mark as done (practice)")}</button>
+        <button disabled={busy || locked} onClick={() => run(() => tickNote(leadId, true))}>{t("Mark as done (practice)")}</button></>}
         <button className={css.quiet} onClick={() => setEditing(true)}>{t("Edit")}</button>
         <span role="status">{copied && t(copied)}</span>
         {locked && <span>{t("After today's limit")}</span>}
