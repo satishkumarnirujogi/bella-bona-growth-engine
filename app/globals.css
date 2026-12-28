@@ -1,11 +1,78 @@
-/* Only the basics. Each build styles its own pages with CSS modules in its own folder. */
+/* The look of bellabona.com for every staff page. app/DESIGN.md explains it.
+   Everything sits in :where(), so a CSS module in a build always wins without extra weight. */
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  color-scheme: light;
+  /* Values from the public website's own stylesheet */
+  --green-dark: #043020;
+  --green: #024930;
+  --green-hover: #0a5b3d;
+  --lime: #e5ffa6;
+  --cream: #f9ffe9;
+  --mist: #f2f3f3;
+  --pink: #feaccf;
+  --blush: #fff0ed;
+  --ink: #141414;
+  --muted: #5f6b64;
+  /* Ours, for what a marketing site does not need: lines, form borders and states */
+  --line: #e2e5e2;
+  --field: #87918b;
+  --good: #dcf5e6;
+  --wait: #ffeed6;
+  --bad: #fde8e8;
+  --good-ink: #024930;
+  --wait-ink: #7a4300;
+  --bad-ink: #9a0103;
+  --radius: 1.25rem;
+  --radius-small: 0.75rem;
+  font-family: "Figtree Variable", system-ui, sans-serif;
   line-height: 1.5;
 }
 * { box-sizing: border-box; }
-body { margin: 0; }
-main { max-width: 60rem; margin: 0 auto; padding: 2rem 1rem; }
-table { width: 100%; border-collapse: collapse; }
-th, td { padding: 0.5rem; text-align: left; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+body { margin: 0; background: #fff; color: var(--ink); -webkit-font-smoothing: antialiased; }
+:where(main) { max-width: 60rem; margin: 0 auto; padding: 2rem 1rem; }
+:where(table) { width: 100%; border-collapse: collapse; }
+:where(th, td) { padding: 0.5rem; text-align: left; border-bottom: 1px solid var(--line); }
+
+:where(.app > main) { margin: 0; padding: 2.25rem clamp(1rem, 3vw, 2.75rem) 4rem; width: 100%; }
+.app > main > :first-child { margin-top: 0; }
+:where(.app) :where(h1, h2, h3, h4) { font-weight: 500; line-height: 1.2; text-wrap: balance; }
+:where(.app h1) { margin: 0 0 0.75rem; font-size: clamp(1.75rem, 3vw, 2.25rem); letter-spacing: -0.02em; }
+:where(.app h2) { margin: 0 0 0.75rem; font-size: 1.5rem; letter-spacing: -0.015em; color: var(--green); }
+:where(.app h3) { font-size: 1.1rem; }
+:where(.app a) { color: var(--green); text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 0.2em; }
+:where(.app a:hover) { text-decoration-color: currentColor; }
+:where(.app) :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+:where(.app th) { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+:where(.app) :where(th, td) { padding: 0.75rem 0.6rem; }
+:where(.app tbody tr:hover) { background: color-mix(in srgb, var(--mist) 55%, transparent); }
+:where(.app summary) { cursor: pointer; }
+
+:where(.app) :where(button, .button) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; padding: 0.4rem 1.15rem;
+  border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink);
+  font: inherit; font-size: 0.95rem; font-weight: 500; text-decoration: none; cursor: pointer; transition: background 0.2s;
+}
+:where(.app) :where(button, .button):where(:hover:not(:disabled)) { background: var(--mist); }
+:where(.app button:disabled) { opacity: 0.5; cursor: default; }
+:where(.app .primary) { background: var(--green); border-color: var(--green); color: #fff; }
+:where(.app .primary:hover:not(:disabled)) { background: var(--green-hover); }
+:where(.app .quiet) { min-height: 2rem; padding: 0.2rem 0.8rem; border-color: transparent; background: none; }
+
+:where(.app) :where(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), select, textarea) {
+  min-height: 2.5rem; max-width: 100%; padding: 0.45rem 0.8rem; border: 1px solid var(--field); border-radius: var(--radius-small);
+  background-color: #fff; color: var(--ink); font: inherit; font-size: 0.95rem;
+}
+:where(.app) :where(input[type="checkbox"], input[type="radio"]) { width: 1.1rem; height: 1.1rem; accent-color: var(--green); }
+:where(.app) ::placeholder { color: var(--muted); opacity: 1; }
+:where(.app) ::file-selector-button { font: inherit; font-weight: 500; margin-right: 0.75rem; padding: 0.35rem 1rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); cursor: pointer; }
+
+/* Shared parts. A CSS module takes one with: composes: card from global; */
+:where(.app .card) { padding: 1.25rem 1.4rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+:where(.app .tag) { display: inline-block; padding: 0.1rem 0.65rem; border-radius: 999px; background: var(--mist); color: var(--ink); font-size: 0.8rem; font-weight: 500; }
+:where(.app .tag.good) { background: var(--good); color: var(--good-ink); }
+:where(.app .tag.wait) { background: var(--wait); color: var(--wait-ink); }
+:where(.app .tag.bad) { background: var(--bad); color: var(--bad-ink); }
+:where(.app .segments) { display: inline-flex; flex-wrap: wrap; gap: 0.15rem; padding: 0.25rem; border-radius: 1.4rem; background: var(--mist); max-width: 100%; }
+:where(.app .segments) :where(a, button) { min-height: 2rem; padding: 0.25rem 0.95rem; border: 0; border-radius: 999px; background: none; color: var(--ink); font-size: 0.95rem; font-weight: 500; line-height: 1.6; text-decoration: none; }
+:where(.app .segments) :where(a, button):where(:hover:not(:disabled)) { background: #fff; }
+:where(.app .segments) :where([aria-current], [aria-pressed="true"]) { background: var(--lime); color: var(--green-dark); }

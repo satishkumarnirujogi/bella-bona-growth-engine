@@ -94,7 +94,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               return (
                 <tr key={l.domain ?? l.company_name}>
                   <td className={styles.number}>{l.rank}</td>
-                  <td className={`${styles.number} ${styles.score}`}>{l.score ?? "–"}</td>
+                  <td className={`${styles.number} ${styles.score}`}><span>{l.score ?? "–"}</span></td>
                   <td><Source url={l.website}>{l.company_name}</Source><div className={styles.muted}>{l.industry && t.stored(l.industry)}<br />{l.street && `${l.street}, `}{l.postal_code} {l.city}</div></td>
                   <td className={styles.number} title={size?.note ? t.stored(size.note) : undefined}><Source url={size?.source_url}>{size?.is_estimate ? "≈ " : ""}{size?.value ?? "?"}</Source></td>
                   <td><Source url={canteen?.source_url}>{canteen?.value === true ? t("Yes") : canteen?.value === false ? t("No") : t("Not stated")}</Source></td>

@@ -44,7 +44,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
     <main className={css.page}>
       <header className={css.head}>
         <h1>{t("Creative engine")}</h1>
-        <nav aria-label={t("City")}>{campaigns.map((c) => <Link key={c.id} href={`/b3_creative?city=${c.key}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>)}</nav>
+        <nav className={css.tabs} aria-label={t("City")}>{campaigns.map((c) => <Link key={c.id} href={`/b3_creative?city=${c.key}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>)}</nav>
       </header>
       <p>{t("{ads} ads passed the check, from {angles} angles in {formats} formats. Spent so far: {cost}. Nothing is published from here.", {
         ads: passed.length, angles: new Set(passed.map((a) => a.angle)).size, formats: new Set(passed.map((a) => a.format)).size, cost: t.usd(sum.cost, 2),
@@ -56,11 +56,11 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
       <section id="ads">
         <div className={css.head}>
           <h2>{t("Ads")}</h2>
-          <nav aria-label={t("Format")}>
+          <nav className={css.tabs} aria-label={t("Format")}>
             <Link href={link({ format: "" })} aria-current={!query.format ? "true" : undefined}>{t("All")}</Link>
             {FORMATS.map((f) => <Link key={f} href={link({ format: f })} aria-current={query.format === f ? "true" : undefined}>{t(FORMAT_LABEL[f])}</Link>)}
           </nav>
-          {batches.length > 1 && <nav aria-label={t("Batch")}>
+          {batches.length > 1 && <nav className={css.tabs} aria-label={t("Batch")}>
             <Link href={link({ batch: "" })} aria-current={!query.batch ? "true" : undefined}>{t("All batches")}</Link>
             {batches.map((b) => <Link key={b} href={link({ batch: b })} aria-current={query.batch === b ? "true" : undefined}>{b}</Link>)}
           </nav>}

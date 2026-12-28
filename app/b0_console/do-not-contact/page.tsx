@@ -14,7 +14,6 @@ export default async function Page() {
   const company = (c: { lead_id: string | null; company_name: string }) => (c.lead_id ? <Link href={`/b0_console/companies/${c.lead_id}`}>{c.company_name}</Link> : c.company_name);
   return (
     <main className={css.list}>
-      <p><Link href="/">{t("Today")}</Link> · <Link href="/b0_console/companies">{t("Companies")}</Link></p>
       <h1>{t("Do-not-contact list")}</h1>
       <p>{t("The app writes no drafts, starts no calls and marks nothing as sent for these companies, in any city.")}</p>
       <section className={css.panel}>
