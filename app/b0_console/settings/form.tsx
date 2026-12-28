@@ -6,6 +6,7 @@ import type { Settings } from "@/builds/b0_console/settings";
 import { MAX_INSTRUCTIONS } from "@/builds/b0_console/document-limits";
 import type { CallDocument } from "@/builds/b0_console/documents";
 import { save } from "../actions";
+import { Box } from "./box";
 import { Documents } from "./documents";
 import css from "./settings.module.css";
 
@@ -13,8 +14,8 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
   const t = useT();
   const [result, action, busy] = useActionState(save, {});
   const [rows, setRows] = useState(() => facts.map((fact, id) => ({ ...fact, id })));
-  const field = (label: Text, name: string, value: string | number, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-    <label>{t(label)}<input name={name} defaultValue={value} {...extra} /></label>
+  const field = (label: Text, name: string, value: string | number, extra: React.InputHTMLAttributes<HTMLInputElement> = {}, hint?: Text) => (
+    <label>{t(label)}<input name={name} defaultValue={value} {...extra} />{hint && <small>{t(hint)}</small>}</label>
   );
   return (
     // The form is sent by hand, because React empties the fields of a form action after every save.
@@ -35,13 +36,10 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         <p>{t("Besides the prices and offer above, the call agent may only say what stands here or in the policy documents below. If an answer is empty, it says that a colleague will follow up.")}</p>
         {rows.map((fact) => (
           <div key={fact.id} className={css.fact} data-unknown={!fact.answer || undefined}>
-            <label>{t("Topic")}<textarea name="topic" rows={1} defaultValue={fact.topic} /></label>
-            <label>{t("Answer")}<textarea name="answer" rows={1} defaultValue={fact.answer} placeholder={t("Not published. A colleague will follow up.")} /></label>
-            <label>{t("Source")}<input name="source_url" type="url" defaultValue={fact.source_url} placeholder="https://" /></label>
-            <span>
-              {fact.source_url && <a href={fact.source_url} target="_blank" rel="noreferrer">{t("Open source")}</a>}
-              <button type="button" onClick={() => setRows(rows.filter((r) => r !== fact))}>{t("Remove")}</button>
-            </span>
+            <Box label="Topic" name="topic" defaultValue={fact.topic} />
+            <Box label="Answer" name="answer" defaultValue={fact.answer} placeholder={t("Not published. A colleague will follow up.")} />
+            <Box label="Source" name="source_url" defaultValue={fact.source_url} placeholder="https://" link />
+            <button type="button" onClick={() => setRows(rows.filter((r) => r !== fact))}>{t("Remove")}</button>
           </div>
         ))}
         <button type="button" onClick={() => setRows([...rows, { topic: "", answer: "", source_url: "", id: Math.max(0, ...rows.map((r) => r.id)) + 1 }])}>{t("Add a fact")}</button>
@@ -49,10 +47,8 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
 
       <section>
         <h2>{t("What the call agent should know and do")}</h2>
-        <label className={css.instructions}>{t("Instructions for the agent")}
-          <textarea name="instructions" rows={5} maxLength={MAX_INSTRUCTIONS} defaultValue={call.instructions}
-            placeholder={t("For example: Ask about allergies before you book a tasting. Mention the reusable packaging.")} />
-        </label>
+        <Box label="Instructions for the agent" name="instructions" tall maxLength={MAX_INSTRUCTIONS} defaultValue={call.instructions}
+          placeholder={t("For example: Ask about allergies before you book a tasting. Mention the reusable packaging.")} />
         <p>{t("The agent follows these in every call, in any language you write them. Some rules always stay: it says that it is an AI and that the call is recorded, invents nothing and accepts a no.")}</p>
         <Documents documents={documents} />
       </section>
@@ -76,11 +72,11 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         <h2>{t("Appointments")}</h2>
         <p>{t("The times the agent may offer for a demo or tasting. Weekends and public holidays are left out by themselves.")}</p>
         <div className={css.fields}>
-          {field("Earliest appointment, in working days after the call", "lead_days", calendar.lead_days, { inputMode: "numeric" })}
-          {field("Days to offer from then on", "working_days", calendar.working_days, { inputMode: "numeric" })}
-          {field("Minutes per appointment", "minutes", calendar.minutes, { inputMode: "numeric" })}
-          {field("Times", "times", calendar.times.join(", "))}
-          {field("Closed days", "closed", calendar.closed.join(", "))}
+          {field("Notice in working days", "lead_days", calendar.lead_days, { inputMode: "numeric" }, "With 2, a call on Monday offers Wednesday first.")}
+          {field("Days to choose from", "working_days", calendar.working_days, { inputMode: "numeric" }, "Working days, counted from the first appointment.")}
+          {field("Length in minutes", "minutes", calendar.minutes, { inputMode: "numeric" })}
+          {field("Start times", "times", calendar.times.join(", "), {}, "Separate them with commas, for example 09:00, 10:00.")}
+          {field("Days without appointments", "closed", calendar.closed.join(", "), { placeholder: "12-24, 12-31" }, "12-24 is 24 December every year. 2027-05-07 is that day only.")}
         </div>
       </section>
 
