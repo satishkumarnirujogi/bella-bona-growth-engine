@@ -1,8 +1,9 @@
 // The lead engine. One run = many short steps; core.run.cursor and b1_leads.candidate say what is left,
 // so a run survives time limits and crashes, and any caller (page, schedule, command line) can continue it.
 import type { Sql, TransactionSql } from "postgres";
+import { loadAccess } from "./connections";
 import { companyKey, domainOf, excerpt, findAddress, generalEmail, linkedinPage, names, numbersIn, quoted, squash, type Page } from "./evidence";
-import { ProviderError, type JobAd, type Providers } from "./providers";
+import { LimitReached, Meter, ProviderError, type JobAd, type Providers } from "./providers";
 import { score, vague, type Icp, type Weights } from "./scoring";
 
 type Campaign = { id: string; key: string; city: string; country: string; language: string; config: Record<string, any> };
@@ -10,15 +11,28 @@ type Term = { kind: string; template: string; signal_type: string | null };
 type Vocab = { kind: string; key: string; label: string; config: Record<string, any> };
 type Ad = JobAd & { type: string };
 type Candidate = { id: string; name: string; domain: string | null; job_ads: Ad[]; found_at: string | null; article: string | null };
-type Task = { kind: "web" | "job"; query: string; signalType: string | null };
-type Cursor = { tasks: Task[]; next: number; maxCompanies: number; targetLeads: number };
+/** `own` marks a search the user asked for: it always runs. The standard ones run only while too few companies are waiting. */
+type Task = { kind: "web" | "job" | "database"; query: string; signalType: string | null; own?: boolean; source?: string };
+type Cursor = { tasks: Task[]; next: number; maxCompanies: number; targetLeads: number | null; credits: number | null; again?: string[] };
 type Fact = { key: string; value: any; confidence: number; estimate?: boolean; url?: string; note?: string };
 type Source = { url: string; text: string; own: boolean };
-type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[] };
-type Pick = (setting: any, country: string) => Providers;
+type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[]; meter: Meter };
+type Pick = (setting: any, country: string, meter: Meter) => Providers;
 export type Progress = { runId: string; done: boolean; phase: string; message: string };
 
+/** What a new batch looks for. Without any of it, the standard searches run with the limits of the campaign. */
+export type BatchInput = {
+  source?: string;
+  keywords?: string;           // separated by commas; each becomes a search of its own
+  terms?: string[];            // search terms with {city}, {industry}, {town}, {year}; default: all standard ones
+  companies?: number;          // how many to check
+  credits?: number | null;     // stop before more search credits than this are used
+  rows?: { name: string; domain: string | null }[];   // from an uploaded file
+};
+
 const PARALLEL = 4;
+/** What checking one company costs when its site can only be read through the search service. */
+export const CREDITS_PER_COMPANY = 13;
 const today = () => new Date().toISOString().slice(0, 10);
 const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (_, k) => values[k] ?? "");
 
@@ -39,38 +53,100 @@ async function setting<T>(sql: Sql, campaign: string, key: string): Promise<T> {
 const readTerms = (sql: Sql, language: string) =>
   sql<Term[]>`select kind, template, signal_type from b1_leads.search_term where active and language = ${language} order by kind, template`;
 
-/** Continues the open run of this campaign, or starts one. */
-export async function startRun(sql: Sql, key: string): Promise<string> {
-  const campaign = await loadCampaign(sql, key);
-  const [open] = await sql`select id from core.run where campaign_id = ${campaign.id} and build = 'b1_leads' and kind = 'find_leads'
-    and status = 'running' order by started_at desc limit 1`;
-  if (open) return open.id;
+const openRun = async (sql: Sql, campaign: string): Promise<string | undefined> =>
+  (await sql`select id from core.run where campaign_id = ${campaign} and build = 'b1_leads' and kind in ('find_leads','check_again')
+    and status = 'running' order by started_at desc limit 1`)[0]?.id;
 
-  const terms = await readTerms(sql, campaign.language);
-  if (!terms.length) throw new Error(`No search terms for ${campaign.language}: add rows to b1_leads.search_term`);
-  const icp = await setting<Icp>(sql, campaign.id, "icp");
-  const tasks = terms.filter((t) => t.kind === "job" || t.kind === "web").flatMap((t): Task[] => {
-    const industries = t.template.includes("{industry}") ? icp.industries : [""];
+/** The searches that a list of terms stands for. */
+export function expandTerms(terms: { template: string; signal_type: string | null; own?: boolean }[], campaign: { city: string; config: Record<string, any> }, industries: string[]): Task[] {
+  return terms.flatMap((t) => {
     const towns: string[] = t.template.includes("{town}") ? campaign.config.nearby_towns ?? [] : [""];
-    return industries.flatMap((industry) => towns.map((town) => ({
-      kind: t.kind as Task["kind"], query: fill(t.template, { city: campaign.city, industry, town, year: today().slice(0, 4) }), signalType: t.signal_type,
+    return (t.template.includes("{industry}") ? industries : [""]).flatMap((industry) => towns.map((town): Task => ({
+      kind: "web", query: fill(t.template, { city: campaign.city, industry, town, year: today().slice(0, 4) }).trim(), signalType: t.signal_type, own: t.own,
     })));
   });
+}
+
+/** Industries in the words of the search language, so a German search does not contain English ones. */
+export async function industryWords(sql: Sql, language: string, industries: string[]): Promise<string[]> {
+  const words = new Map((await sql`select industry, words from b1_leads.industry_word where language = ${language}`).map((w) => [w.industry, w.words as string]));
+  return industries.map((i) => words.get(i) ?? i);
+}
+
+/** Continues the open run of this campaign, or starts a new batch. Companies that are already known are not checked again. */
+export async function startRun(sql: Sql, key: string, input: BatchInput = {}): Promise<string> {
+  const campaign = await loadCampaign(sql, key);
+  const open = await openRun(sql, campaign.id);
+  if (open) return open;
+
+  const [source] = await sql`select key, label, kind from b1_leads.source where key = ${input.source ?? "firecrawl"}`;
+  if (!source) throw new Error("Unknown source");
+  const keywords = (input.keywords ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  let tasks: Task[] = [];
+  // An export can be uploaded for a database too, so rows decide first.
+  if (source.kind === "file" || (source.kind === "api" && input.rows)) { if (!input.rows?.length) throw new Error("The file names no companies"); }
+  else if (source.kind === "api") {
+    await loadAccess(sql, source.key);
+    tasks = [{ kind: "database", query: keywords.join(", "), signalType: null, own: true, source: source.key }];
+  }
+  else {
+    const standard = await readTerms(sql, campaign.language);
+    if (!standard.length) throw new Error(`No search terms for ${campaign.language}: add rows to b1_leads.search_term`);
+    const icp = await setting<Icp>(sql, campaign.id, "icp");
+    const known = new Map(standard.filter((t) => t.kind === "web").map((t) => [t.template, t.signal_type]));
+    const terms = (input.terms ?? [...known.keys()]).map((template) => ({ template, signal_type: known.get(template) ?? null, own: !known.has(template) }));
+    tasks = [
+      ...keywords.map((k): Task => ({ kind: "web", query: `${campaign.city} Unternehmen ${k} Mitarbeiter`, signalType: null, own: true })),
+      ...expandTerms(terms, campaign, await industryWords(sql, campaign.language, icp.industries)).sort((a, b) => Number(b.own) - Number(a.own)),
+    ];
+    if (!input.terms) tasks.push(...standard.filter((t) => t.kind === "job").map((t): Task => ({ kind: "job", query: t.template, signalType: t.signal_type })));
+  }
   const cursor: Cursor = {
-    tasks, next: 0,
-    maxCompanies: campaign.config.max_companies ?? 160,
-    targetLeads: campaign.config.target_leads ?? 60,
+    tasks, next: 0, credits: input.credits ?? null,
+    maxCompanies: input.companies ?? campaign.config.max_companies ?? 160,
+    targetLeads: input.companies ? null : campaign.config.target_leads ?? 60,
   };
-  // Leads found earlier are looked at again, so scores and signals stay fresh.
-  await sql`update b1_leads.candidate set status = 'new', job_ads = '[]' where campaign_id = ${campaign.id} and status <> 'rejected'`;
-  const [run] = await sql`insert into core.run (campaign_id, kind, cursor) values (${campaign.id}, 'find_leads', ${sql.json(cursor)}) returning id`;
+  const run = await sql.begin(async (tx) => {
+    const [{ id }] = await tx`insert into core.run (campaign_id, kind, cursor) values (${campaign.id}, 'find_leads', ${tx.json(cursor)}) returning id`;
+    await tx`insert into b1_leads.batch (run_id, campaign_id, number, source, keywords, settings)
+      select ${id}, ${campaign.id}, coalesce(max(number), 0) + 1, ${source.key}, ${keywords.join(", ")},
+        ${tx.json({ terms: input.terms ?? null, companies: input.companies ?? null, credits: input.credits ?? null })}
+      from b1_leads.batch where campaign_id = ${campaign.id}`;
+    // A company whose check broke off gets another try.
+    await tx`update b1_leads.candidate set status = 'new', reason = null where campaign_id = ${campaign.id} and status = 'failed'`;
+    return id as string;
+  });
+  let known = 0;
+  for (const row of input.rows ?? []) known += Number(await saveCandidate(sql, campaign.id, run, { name: row.name, domain: row.domain, foundAt: `file:${source.label}` }) === "known");
+  if (known) await sql`update core.run set stats = stats || ${sql.json({ known })} where id = ${run}`;
+  return run;
+}
+
+/** Looks again at the companies on the list, those not checked for longest first, so facts and scores stay fresh. */
+export async function startCheckAgain(sql: Sql, key: string, input: { companies?: number; credits?: number | null } = {}): Promise<string> {
+  const campaign = await loadCampaign(sql, key);
+  const open = await openRun(sql, campaign.id);
+  if (open) return open;
+  const again = (await sql`select id from b1_leads.candidate where campaign_id = ${campaign.id} and status = 'qualified'
+    order by updated_at, key limit ${input.companies ?? 1000}`).map((c) => c.id as string);
+  const cursor: Cursor = { tasks: [], next: 0, maxCompanies: again.length, targetLeads: null, credits: input.credits ?? null, again };
+  const [run] = await sql`insert into core.run (campaign_id, kind, cursor) values (${campaign.id}, 'check_again', ${sql.json(cursor)}) returning id`;
   return run.id;
 }
 
-async function context(sql: Sql, run: string, campaign: Campaign, pick: Pick): Promise<Context> {
+/** Ends an open run here. Companies not checked yet wait for the next batch. */
+export async function endRun(sql: Sql, key: string): Promise<number> {
+  const campaign = await loadCampaign(sql, key);
+  await sql`update core.run set status = 'done', finished_at = now(), error = null where campaign_id = ${campaign.id} and build = 'b1_leads'
+    and kind in ('find_leads','check_again') and status = 'running'`;
+  await sql`update b1_leads.candidate set status = case when checked_run_id is null then 'new' else 'qualified' end where campaign_id = ${campaign.id} and status = 'working'`;
+  return rescore(sql, key);
+}
+
+async function context(sql: Sql, run: string, campaign: Campaign, pick: Pick, meter = new Meter()): Promise<Context> {
   return {
-    sql, run, campaign,
-    use: pick(await setting(sql, campaign.id, "providers"), campaign.country),
+    sql, run, campaign, meter,
+    use: pick(await setting(sql, campaign.id, "providers"), campaign.country, meter),
     icp: await setting<Icp>(sql, campaign.id, "icp"),
     weights: await setting<Weights>(sql, campaign.id, "scoring"),
     vocab: await sql<Vocab[]>`select kind, key, label, config from core.vocab where active`,
@@ -82,15 +158,19 @@ async function context(sql: Sql, run: string, campaign: Campaign, pick: Pick): P
 
 /** Does a small piece of work. Call it until `done`. */
 export async function step(sql: Sql, runId: string, pick: Pick): Promise<Progress> {
-  const [run] = await sql`select r.status, r.cursor, c.key from core.run r join core.campaign c on c.id = r.campaign_id
+  const [run] = await sql`select r.status, r.cursor, r.stats, c.key from core.run r join core.campaign c on c.id = r.campaign_id
     where r.id = ${runId} and r.build = 'b1_leads'`;
   if (!run) throw new Error("No such run");
   if (run.status !== "running") return { runId, done: true, phase: run.status, message: `Run is ${run.status}` };
 
-  const ctx = await context(sql, runId, await loadCampaign(sql, run.key), pick);
+  const cursor: Cursor = run.cursor;
+  const meter = new Meter(cursor.credits == null ? Infinity : cursor.credits - Number(run.stats.credits ?? 0));
+  const ctx = await context(sql, runId, await loadCampaign(sql, run.key), pick, meter);
   try {
-    return (await discoverStep(ctx, run.cursor)) ?? (await sortStep(ctx)) ?? (await enrichStep(ctx, run.cursor)) ?? (await finish(ctx));
+    return (await discoverStep(ctx, cursor)) ?? (cursor.again ? null : await sortStep(ctx)) ?? (await enrichStep(ctx, cursor)) ?? (await finish(ctx));
   } catch (error) {
+    await count(ctx, {}).catch(() => {}); // keeps the credit count right
+    if (error instanceof LimitReached) return finish(ctx, "The credit limit is reached. ");
     // The run stays open, so the next call tries again from here.
     await sql`update core.run set error = ${String(error).slice(0, 500)} where id = ${runId}`;
     throw error;
@@ -98,9 +178,10 @@ export async function step(sql: Sql, runId: string, pick: Pick): Promise<Progres
 }
 
 async function count(ctx: Context, stats: Record<string, number>, costUsd = 0) {
+  const credits = ctx.meter.take();
   await ctx.sql`update core.run set cost_usd = cost_usd + ${costUsd}, error = null, stats = stats || (
       select jsonb_object_agg(e.key, coalesce((stats->>e.key)::numeric, 0) + e.value::numeric)
-      from jsonb_each_text(${ctx.sql.json({ calls: 0, ...stats })}) e) where id = ${ctx.run}`;
+      from jsonb_each_text(${ctx.sql.json({ credits, ...stats })}) e) where id = ${ctx.run}`;
 }
 
 /** Sites whose terms rule out automated use: neither read nor quoted. */
@@ -117,7 +198,7 @@ async function search(ctx: Context, query: string, limit = 10): Promise<Hit[]> {
 /** The same search within a week is answered from the last run, which saves credits. */
 async function searchRaw(ctx: Context, query: string, limit: number): Promise<Hit[]> {
   const [hit] = await ctx.sql`select h.raw from b1_leads.search_hit h join core.run r on r.id = h.run_id
-    where h.url = ${"search:" + query} and (h.run_id = ${ctx.run} or r.started_at > now() - interval '7 days') order by r.started_at desc limit 1`;
+    where h.url = ${"search:" + query} and (h.run_id = ${ctx.run} or r.started_at > now() - interval '7 days') and h.raw <> '{}' order by r.started_at desc limit 1`;
   if (hit) return hit.raw as Hit[];
   const { value, costUsd } = await ctx.use.search.search(query, limit);
   await ctx.sql`insert into b1_leads.search_hit (run_id, query, url, raw)
@@ -167,19 +248,62 @@ async function discoverStep(ctx: Context, cursor: Cursor): Promise<Progress | nu
   const { sql } = ctx;
   if (cursor.next >= cursor.tasks.length) return null;
   const task = cursor.tasks[cursor.next];
-  if (task.kind === "job") await discoverFromJobs(ctx, task);
+  if (cursor.credits !== null) {
+    // Finding names must leave enough credits to check them, and standard searches stop once enough names are waiting.
+    const [{ waiting }] = await sql`select count(*)::int as waiting from b1_leads.candidate where campaign_id = ${ctx.campaign.id} and status = 'new'`;
+    const spentHalf = task.kind !== "database" && ctx.meter.remaining < cursor.credits / 2;
+    if (spentHalf || (!task.own && waiting >= cursor.maxCompanies * 3)) {
+      await sql`update core.run set cursor = jsonb_set(cursor, '{tasks}', ${sql.json(cursor.tasks.slice(0, cursor.next))}) where id = ${ctx.run}`;
+      return null;
+    }
+  }
+  if (task.kind === "database") await discoverFromDatabase(ctx, task, cursor.maxCompanies * 3);
+  else if (task.kind === "job") await discoverFromJobs(ctx, task);
   else await discoverFromWeb(ctx, task);
   await sql`update core.run set cursor = jsonb_set(cursor, '{next}', ${sql.json(cursor.next + 1)}) where id = ${ctx.run} and (cursor->>'next')::int = ${cursor.next}`;
   return { runId: ctx.run, done: false, phase: "find", message: `Searched ${cursor.next + 1} of ${cursor.tasks.length}: ${task.query}` };
 }
 
-async function addCandidate(ctx: Context, name: string, foundAt: string, ads: Ad[] = [], article: string | null = null) {
-  const key = companyKey(name);
-  if (key.length < 2) return;
-  await ctx.sql`insert into b1_leads.candidate as c (campaign_id, key, name, found_at, job_ads, article)
-    values (${ctx.campaign.id}, ${key}, ${name.trim().slice(0, 200)}, ${foundAt}, ${ctx.sql.json(ads)}, ${article})
-    on conflict (campaign_id, key) do update set mentions = c.mentions + 1, article = coalesce(excluded.article, c.article), job_ads = (
-      select coalesce(jsonb_agg(distinct a), '[]') from jsonb_array_elements(c.job_ads || excluded.job_ads) a)`;
+type Named = { name: string; foundAt: string; domain?: string | null; ads?: Ad[]; article?: string | null };
+/** Saves a company name once per city. The website decides first, then the name. A known company is only counted. */
+async function saveCandidate(sql: Sql, campaign: string, run: string, c: Named): Promise<"new" | "known" | null> {
+  const key = companyKey(c.name);
+  if (key.length < 2) return null;
+  const [known] = await sql`update b1_leads.candidate c set mentions = c.mentions + 1, named_run_id = ${run}, article = coalesce(${c.article ?? null}, c.article),
+      job_ads = (select coalesce(jsonb_agg(distinct a), '[]') from jsonb_array_elements(c.job_ads || ${sql.json(c.ads ?? [])}::jsonb) a)
+    from b1_leads.candidate old where old.id = c.id and c.id = (select id from b1_leads.candidate where campaign_id = ${campaign}
+      and (key = ${key} or domain = ${c.domain ?? null}) order by domain is not distinct from ${c.domain ?? null} desc limit 1)
+    returning old.found_run_id is distinct from ${run} and old.named_run_id is distinct from ${run} as first_time`;
+  if (known) return known.first_time ? "known" : null;
+  await sql`insert into b1_leads.candidate (campaign_id, key, name, domain, found_at, job_ads, article, found_run_id, named_run_id)
+    values (${campaign}, ${key}, ${c.name.trim().slice(0, 200)}, ${c.domain ?? null}, ${c.foundAt}, ${sql.json(c.ads ?? [])}, ${c.article ?? null}, ${run}, ${run})
+    on conflict (campaign_id, key) do nothing`;
+  return "new";
+}
+async function addCandidate(ctx: Context, name: string, foundAt: string, ads: Ad[] = [], article: string | null = null, domain: string | null = null) {
+  const result = await saveCandidate(ctx.sql, ctx.campaign.id, ctx.run, { name, foundAt, ads, article, domain });
+  if (result === "known") await count(ctx, { known: 1 });
+  return result;
+}
+
+/** Names from a company database. Searching there is free, so pages are turned until enough new names are found. */
+async function discoverFromDatabase(ctx: Context, task: Task, wanted: number) {
+  if (!ctx.use.companies) throw new ProviderError("No company database adapter");
+  const from = ctx.use.companies(task.source!, await loadAccess(ctx.sql, task.source!));
+  // Databases that bill by the row are told what to leave out.
+  const known = (await ctx.sql`select domain from b1_leads.candidate where campaign_id = ${ctx.campaign.id} and domain is not null order by updated_at desc limit 1000`).map((c) => c.domain);
+  const names = [ctx.campaign.city, ...(ctx.campaign.config.city_aliases ?? [])];
+  let found = 0, cursor: string | undefined;
+  for (let page = 0; page < 25 && found < wanted; page++) {
+    const out = await from.companies({ cities: names, country: ctx.campaign.country, keywords: task.query.split(", ").filter(Boolean), least: ctx.icp.headcount_min, known, cursor });
+    for (const c of out.companies) {
+      // "501-1.000": the upper end tells whether a company can be large enough.
+      const most = Number((c.employees ?? "").replace(/[.,]/g, "").match(/(\d+)\s*$/)?.[1] ?? Infinity);
+      if (most >= ctx.icp.headcount_min && await addCandidate(ctx, c.name, `source:${task.source}`, [], null, c.domain) === "new") found++;
+    }
+    cursor = out.next;
+    if (!cursor) break;
+  }
 }
 
 async function discoverFromJobs(ctx: Context, task: Task) {
@@ -230,7 +354,7 @@ Here you may use what you know about the names, because this only sets the order
   const answers = new Map(companies.map((c) => [c.number, c]));
   for (const [i, c] of batch.entries()) {
     const { priority, why } = answers.get(i) ?? { priority: 2, why: "" };
-    await sql`update b1_leads.candidate set priority = ${priority}, status = ${priority === 3 ? "rejected" : "new"},
+    await sql`update b1_leads.candidate set priority = ${priority}, status = ${priority === 3 ? "rejected" : "new"}, checked_run_id = ${priority === 3 ? ctx.run : null},
       reason = ${priority === 3 ? `Sorted out by name: ${why}` : null} where id = ${c.id}`;
   }
   return { runId: ctx.run, done: false, phase: "sort", message: `Sorted ${batch.length} companies by likely fit` };
@@ -242,14 +366,17 @@ async function enrichStep(ctx: Context, cursor: Cursor): Promise<Progress | null
   const { sql, campaign } = ctx;
   const [{ seen, qualified }] = await sql`select count(*) filter (where run_id = ${ctx.run} and status <> 'new')::int as seen,
       count(*) filter (where status = 'qualified')::int as qualified from b1_leads.candidate where campaign_id = ${campaign.id}`;
-  const room = Math.min(PARALLEL, cursor.maxCompanies - seen);
-  if (room <= 0 || qualified >= cursor.targetLeads) return null;
+  // Only start on companies that the credits left can pay for.
+  const room = Math.min(PARALLEL, cursor.maxCompanies - seen, Math.floor(ctx.meter.remaining / CREDITS_PER_COMPANY));
+  if (room <= 0 || (cursor.targetLeads !== null && qualified >= cursor.targetLeads)) return null;
+  const own = cursor.tasks.some((t) => t.own) || !cursor.tasks.length;
   // Likely fits first, then companies in the news or with a matching job ad, then those named most often.
   const batch = await sql<Candidate[]>`
     update b1_leads.candidate set status = 'working', run_id = ${ctx.run}, updated_at = now() where id in (
       select id from b1_leads.candidate where campaign_id = ${campaign.id}
-         and (status = 'new' or (status = 'working' and updated_at < now() - interval '5 minutes'))
-       order by priority nulls last, article is not null desc, jsonb_array_length(job_ads) > 0 desc, mentions desc, key limit ${room} for update skip locked)
+         and ${cursor.again ? sql`id = any(${cursor.again}) and run_id is distinct from ${ctx.run} and status <> 'rejected'`
+           : sql`(status = 'new' or (status = 'working' and updated_at < now() - interval '5 minutes'))`}
+       order by ${own ? sql`named_run_id is not distinct from ${ctx.run} desc,` : sql``} priority nulls last, article is not null desc, jsonb_array_length(job_ads) > 0 desc, mentions desc, key limit ${room} for update skip locked)
     returning id, name, domain, job_ads, found_at, article`;
   if (!batch.length) {
     const [{ working }] = await sql`select count(*)::int as working from b1_leads.candidate where campaign_id = ${campaign.id} and status = 'working'`;
@@ -258,15 +385,17 @@ async function enrichStep(ctx: Context, cursor: Cursor): Promise<Progress | null
   const settled = await Promise.allSettled(batch.map(async (c) => {
     try {
       const reason = await enrich(ctx, c);
-      await sql`update b1_leads.candidate set status = ${reason ? "rejected" : "qualified"}, reason = ${reason}, updated_at = now() where id = ${c.id}`;
+      await sql`update b1_leads.candidate set status = ${reason ? "rejected" : "qualified"}, reason = ${reason}, updated_at = now(),
+        checked_run_id = coalesce(checked_run_id, ${ctx.run}) where id = ${c.id}`;
       return `${c.name}: ${reason ?? "qualified"}`;
     } catch (error) {
       if (error instanceof ProviderError) {
         // A service is down or a key is missing. That says nothing about the company, so put it back.
-        await sql`update b1_leads.candidate set status = 'new', run_id = null where id = ${c.id}`;
+        await sql`update b1_leads.candidate set status = ${cursor.again ? "qualified" : "new"}, run_id = null where id = ${c.id}`;
         throw error;
       }
-      await sql`update b1_leads.candidate set status = 'failed', reason = ${String(error).slice(0, 300)}, updated_at = now() where id = ${c.id}`;
+      if (cursor.again) await sql`update b1_leads.candidate set status = 'qualified', updated_at = now() where id = ${c.id}`;
+      else await sql`update b1_leads.candidate set status = 'failed', reason = ${String(error).slice(0, 300)}, updated_at = now() where id = ${c.id}`;
       return `${c.name}: failed`;
     }
   }));
@@ -298,7 +427,8 @@ async function enrich(ctx: Context, c: Candidate): Promise<string | null> {
     domain = pick.source === null ? null : domainOf(hits[pick.source]?.url ?? "");
   }
   if (!domain) return "Official website not found";
-  const [twin] = await sql`select name from b1_leads.candidate where campaign_id = ${campaign.id} and domain = ${domain} and id <> ${c.id} and status in ('qualified','working')`;
+  const [twin] = await sql`select name from b1_leads.candidate where campaign_id = ${campaign.id} and domain = ${domain} and id <> ${c.id}
+    and (status in ('qualified','working') or (status = 'rejected' and reason not like 'Website%'))`;
   if (twin) return `Same website as ${twin.name}`;
   await sql`update b1_leads.candidate set domain = ${domain} where id = ${c.id}`;
 
@@ -459,7 +589,9 @@ Report only what a source states. Every "quote" must be copied word for word fro
       await tx`insert into core.contact (company_id, full_name, role_title, persona, is_decision_maker, source_kind, source_url)
         select ${company}, ${person.name}, ${person.role}, ${person.persona}, true, 'public_page', ${person.url}
         where not exists (select 1 from core.contact where company_id = ${company} and is_decision_maker)`;
-    await tx`select core.ensure_lead(${campaign.id}, ${company}, ${tx.json({ channel: "lead_engine", run_id: ctx.run, found_at: c.found_at })})`;
+    const [batch] = await tx`select b.number, r.started_at from b1_leads.batch b join core.run r on r.id = b.run_id where b.run_id = ${ctx.run}`;
+    await tx`select core.ensure_lead(${campaign.id}, ${company}, ${tx.json({ channel: "lead_engine", run_id: ctx.run, found_at: c.found_at,
+      ...(batch && { batch: batch.number, batch_at: batch.started_at.toISOString() }) })})`;
   });
   return null;
 }
@@ -653,9 +785,9 @@ export async function rescore(sql: Sql, key: string): Promise<number> {
   return leads.length;
 }
 
-async function finish(ctx: Context): Promise<Progress> {
+async function finish(ctx: Context, why = ""): Promise<Progress> {
   const leads = await rescore(ctx.sql, ctx.campaign.key);
   await count(ctx, { leads });
   await ctx.sql`update core.run set status = 'done', finished_at = now() where id = ${ctx.run} and status = 'running'`;
-  return { runId: ctx.run, done: true, phase: "done", message: `${leads} companies scored and ranked` };
+  return { runId: ctx.run, done: true, phase: "done", message: `${why}${leads} companies scored and ranked` };
 }

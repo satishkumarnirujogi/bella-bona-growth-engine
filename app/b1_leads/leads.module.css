@@ -15,3 +15,21 @@
 .details ul { margin: 0.25rem 0; padding-left: 1.1rem; }
 .details summary { cursor: pointer; }
 .details { min-width: 20rem; }
+.quiet { composes: quiet from global; }
+.panel { composes: card from global; margin: 1rem 0; }
+.panel > summary { font-weight: 500; }
+.batch { display: grid; gap: 1rem; margin-top: 1rem; }
+.batch label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+.batch p { margin: 0; }
+.batch .actions { margin: 0; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: 1rem; align-items: end; }
+.terms ul { list-style: none; margin: 0.75rem 0; padding: 0; display: grid; gap: 0.4rem; }
+.terms li { display: flex; gap: 0.6rem; align-items: center; }
+.terms li input:last-child { flex: 1; min-width: 0; }
+.tag { composes: tag from global; }
+.tag[data-good] { background: var(--good); color: var(--good-ink); }
+.dialog { width: min(34rem, calc(100vw - 2rem)); padding: 1.5rem; border: 0; border-radius: var(--radius, 1rem); font-size: 1rem; }
+.dialog::backdrop { background: rgb(4 48 32 / 45%); }
+.dialog h2 { margin-top: 0; }
+.dialog li { margin-bottom: 0.9rem; }
+.dialog label { display: grid; gap: 0.3rem; margin-top: 0.6rem; font-size: 0.9rem; }
