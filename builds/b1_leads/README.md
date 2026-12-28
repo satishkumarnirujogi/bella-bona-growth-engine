@@ -23,7 +23,7 @@ Extra keys in the `icp` setting: `hq_share` (0.4), `group_min` (2500), `signal_m
 
 ## Sources
 
-Sites in `b1_leads.blocked_site` (kununu, LinkedIn, XING, StepStone, Indeed, the Bundesagentur für Arbeit) rule out automated use in their terms, so they are neither read nor quoted. Hiring signals come from each company's own career pages. A licensed job feed can be plugged in as `JobsProvider`.
+Sites in `b1_leads.blocked_site` (kununu, LinkedIn, XING, StepStone, Indeed, the Bundesagentur für Arbeit) rule out automated use in their terms, so they are neither read nor quoted. Hiring signals come from each company's own career pages. A licensed job feed can be plugged in as `JobsProvider`. A company's LinkedIn address is saved only when its own website links to it.
 
 Firecrawl credits: 2 per search, 1 per page it reads. A PDF costs 1 per page, so only its first 3 are read. The same search within 7 days is answered from the last run.
 

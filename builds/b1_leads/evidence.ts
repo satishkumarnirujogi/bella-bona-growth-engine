@@ -100,3 +100,25 @@ export function generalEmail(company: string, domain: string, pages: Page[]): { 
   found.sort((a, b) => a.order.map((n, i) => n - b.order[i]).find((d) => d !== 0) ?? 0);
   return found[0] ? { email: found[0].email, url: found[0].url } : null;
 }
+
+/** The company's LinkedIn page, taken from links on its own website. LinkedIn itself is never opened. */
+export function linkedinPage(company: string, pages: Page[]): { url: string; source: string } | null {
+  const found = new Map<string, { url: string; source: string; links: number; rank: number }>();
+  const key = companyKey(company);
+  for (const page of pages) for (const link of page.links) {
+    const m = link.url.match(/^https?:\/\/(?:[a-z]{2,3}\.)?linkedin\.com\/(company|showcase|school)\/([^/?#]+)/i);
+    if (!m) continue;
+    let slug = m[2];
+    try { slug = decodeURIComponent(slug); } catch { /* keep it as written */ }
+    const id = `${m[1]}/${slug}`.toLowerCase(), name = companyKey(slug);
+    const seen = found.get(id);
+    if (seen) seen.links++;
+    else found.set(id, {
+      url: `https://www.linkedin.com/${m[1].toLowerCase()}/${m[2]}`, source: page.url, links: 1,
+      // Groups link to several pages: the one named like the company, then a German one, before those of other countries.
+      rank: name === key ? 2 : /(^| )(deutschland|germany|de|dach)( |$)/.test(squash(slug)) ? 1 : 0,
+    });
+  }
+  const [best] = [...found.values()].sort((a, b) => b.rank - a.rank || b.links - a.links);
+  return best ? { url: best.url, source: best.source } : null;
+}

@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import postgres from "postgres";
 import { leadsCsv } from "./csv";
 import { rescore, startRun, step } from "./engine";
-import { companyKey, findAddress, generalEmail, htmlToPage, names, numbersIn, quoted } from "./evidence";
+import { companyKey, findAddress, generalEmail, htmlToPage, linkedinPage, names, numbersIn, quoted } from "./evidence";
 import { disallowed, ProviderError, type Providers } from "./providers";
 import { score } from "./scoring";
 import { applyView, parseView } from "./view";
@@ -35,6 +35,14 @@ test("the general address comes from the company's own pages, never a person or 
   assert.deepEqual(generalEmail("Muster GmbH", "muster-gmbh.info", [page("https://muster-gmbh.info/", "sales@muster.de"), imprint]), { email: "info@muster.de", url: imprint.url });
   assert.equal(generalEmail("Müller AG", "mueller.de", [page("https://mueller.de/", "kontakt.deutschland@mueller.de")])?.email, "kontakt.deutschland@mueller.de");
   assert.equal(generalEmail("Muster GmbH", "muster.de", [page("https://muster.de/team", "e.muster@muster.de bewerbung@muster.de info@example.com")]), null);
+});
+
+test("the LinkedIn page comes from the company's own links", () => {
+  const page = (...urls: string[]) => ({ url: "https://ziehm.example/", text: "", links: urls.map((url) => ({ url, text: "" })) });
+  const li = "https://www.linkedin.com/";
+  assert.equal(linkedinPage("Ziehm Imaging GmbH", [page(`${li}company/ziehm-americas/`, `${li}company/ziehm-americas/`, "https://de.linkedin.com/company/ziehm-imaging?trk=x")])?.url, `${li}company/ziehm-imaging`);
+  assert.equal(linkedinPage("Alpha", [page(`${li}company/one`, `${li}showcase/two`, `${li}showcase/two/`)])?.url, `${li}showcase/two`);
+  assert.equal(linkedinPage("Alpha", [page(`${li}in/a-person`, `${li}shareArticle?url=x`, "https://evil.example/linkedin.com/company/x")]), null);
 });
 
 test("robots.txt rules", () => {
