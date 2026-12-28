@@ -10,6 +10,6 @@
   },
   "type": "module",
   "scripts": {
-    "test": "tsx --conditions=react-server --test do-not-contact.test.ts mail.test.ts"
+    "test": "tsx --conditions=react-server --test do-not-contact.test.ts mail.test.ts google.test.ts"
   }
 }

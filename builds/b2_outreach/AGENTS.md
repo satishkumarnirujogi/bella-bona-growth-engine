@@ -35,7 +35,8 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 
 ## The calendar and the booking form
 
-- Every working day in the window of `slots.ts` counts as free. With `GOOGLE_CALENDAR_ID` and `GOOGLE_SERVICE_ACCOUNT_KEY` (the whole JSON key file) set, busy times from our own Google Calendar are taken out first (`calendar.ts`). If it can't be read, the call goes on with unchecked times and `call.calendar` says `simulated`.
+- Every working day in the window of `slots.ts` counts as free. Once somebody connects a Google account on `/b2_outreach` (`google.ts`), busy times from its main calendar are taken out first (`calendar.ts`). If it can't be read, the call goes on with unchecked times and `call.calendar` says `simulated`.
+- The OAuth client and the lasting access are stored encrypted in `b2_outreach.google_account`, one row for the whole app. When Google ends the access, the row loses its token and the page offers to connect again.
 - Another calendar, such as Outlook, is one more `CalendarProvider`, chosen with `providers.calendar.adapter`.
 - A call that ends with a time fills a `booking`. A free time is booked at once. Any other time is a wish (`status = 'open'`) until a person confirms the form. Nothing is stored before the calendar has accepted the time.
 - Calendar entries hold the company, number of people and food wishes, never a person's name, notes or attendees, so no company gets an invitation.

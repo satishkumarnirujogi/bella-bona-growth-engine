@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getT } from "@/app/language/server";
 import { loadBookings } from "@/builds/b2_outreach/booking";
-import { calendarProvider } from "@/builds/b2_outreach/calendar";
+import { googleAccount } from "@/builds/b2_outreach/google";
 import type { Line } from "@/builds/b2_outreach/call";
 import { grounding, listPersonas, loadLead, loadSettings, pickPersona, sql } from "@/builds/b2_outreach/context";
 import { voicesFor } from "@/builds/b2_outreach/providers";
@@ -46,7 +46,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   ]);
   const [block] = await db`select 1 from ${blocked(db)} b where company_id = ${lead.company_id}`;
   const persona = await pickPersona(sequence?.persona, contact);
-  const connected = calendarProvider(settings.providers, settings.timeZone) !== null;
+  const connected = (await googleAccount()).connected;
   const reader = sequence?.reader ?? null; // the person the drafts greet, if any
   const known = grounding(lead);
   const show = (date: Date) => t.date(date, { timeZone: settings.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
