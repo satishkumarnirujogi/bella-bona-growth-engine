@@ -592,7 +592,9 @@ export const ui = {
   "Mark it as done here.": "Hier als erledigt markieren.",
   "Done today: {done} of {limit}": "Heute erledigt: {done} von {limit}",
   "Free LinkedIn accounts can add a note to only a few requests a month. For more, the colleague needs a paid account.": "Mit einem kostenlosen LinkedIn-Konto lassen sich nur wenige Anfragen pro Monat mit einer Notiz versehen. Für mehr braucht der Kollege ein bezahltes Konto.",
-  "{n} companies still have no note.": "{n} Firmen haben noch keine Notiz.",
+  "{n} companies still need a note.": "{n} Firmen brauchen noch eine Notiz.",
+  "Approve the note on the Approvals page.": "Gib die Notiz auf der Seite „Freigaben“ frei.",
+  "Notes waiting for approval: {n}": "Notizen, die auf Freigabe warten: {n}",
   "{n} have no named person, so there is nobody to connect with.": "Bei {n} Firmen fehlt ein Ansprechpartner, also gibt es niemanden zum Vernetzen.",
   "{n} of {limit} characters": "{n} von {limit} Zeichen",
   "Done: {n}": "Erledigt: {n}",
@@ -639,6 +641,7 @@ export const ui = {
 
 /** English texts that other code saves in the database or sends as an error. If one changes there, it is simply shown in English. */
 export const stored: Record<string, string> = {
+  "This note has to be approved first": "Diese Notiz muss zuerst freigegeben werden",
   "Google was not given access. Try again and allow it": "Google hat keinen Zugriff erhalten. Versuche es noch einmal und erlaube ihn",
   "This sign-in took too long or was started elsewhere. Try again": "Die Anmeldung hat zu lange gedauert oder wurde woanders gestartet. Versuche es noch einmal",
   "Tick the calendar box on Google's page, so that the app may see and change events": "Setze auf der Google-Seite den Haken beim Kalender, damit die App Termine sehen und ändern darf",
@@ -915,6 +918,7 @@ export const templates: Record<string, string> = {
   "Requested a lunch subsidy proposal: {n} on site, EUR {subsidy} per dish, about EUR {total} a month": "Hat eine Vorlage zum Essenszuschuss angefordert: {n} vor Ort, {subsidy} EUR pro Gericht, etwa {total} EUR im Monat",
   "Below {n} people on site: no active follow-up": "Unter {n} Personen vor Ort: kein aktives Nachfassen",
   "Drafts of type {type}": "Entwürfe der Art {type}",
+  "{company}, LinkedIn connection note": "{company}, Notiz zur LinkedIn-Anfrage",
   "{company}, step {n} ({channel})": "{company}, Schritt {n} ({channel})",
   "Draft failed the check: {problems}": "Der Entwurf hat die Prüfung nicht bestanden: {problems}",
   "Not in the brand facts: {numbers}": "Nicht in den Markenfakten: {numbers}",

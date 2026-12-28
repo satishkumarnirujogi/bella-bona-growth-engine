@@ -28,7 +28,7 @@ export default async function Page() {
           {group.items.map((item) => (
             <article key={item.id} className={css.card}>
               <Draft title={item.title} preview={item.preview} isMessage={item.subject_type === "message"}>
-                {item.subject_type === "message" && <Reasons reasons={item.reasons} />}
+                {["message", "connection_note"].includes(item.subject_type) && <Reasons reasons={item.reasons} />}
               </Draft>
               <Review ids={[item.id]} label={t("Approve")} sendPage={item.subject_type === "message" ? `/b2_outreach/send/${item.subject_id}` : undefined} />
             </article>

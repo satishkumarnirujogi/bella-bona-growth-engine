@@ -62,8 +62,8 @@ export async function loadCompany(leadId: string) {
     select e.id::text, e.type, e.time, v.label, e.summary, e.is_simulated from core.event e join core.vocab v on v.kind = 'event_type' and v.key = e.type
      where e.lead_id = ${leadId} and e.type <> 'approval.decided' order by e.id desc limit 200`;
   const messages = await sql()<{ id: string; title: string; preview: Record<string, string | null>; status: "pending" | "approved" | "rejected"; decided_by: string | null; note: string | null; created_at: Date }[]>`
-    select distinct on (subject_id) id, title, preview, status, decided_by, note, created_at from core.approval
-     where lead_id = ${leadId} and subject_type = 'message' order by subject_id, created_at desc`;
+    select distinct on (subject_type, subject_id) id, title, preview, status, decided_by, note, created_at from core.approval
+     where lead_id = ${leadId} and subject_type in ('message', 'connection_note') order by subject_type, subject_id, created_at desc`;
   const notes = await sql()<{ id: string; body: string; author: string; created_at: Date }[]>`select id, body, author, created_at from b0_console.note where lead_id = ${leadId}`;
 
   const timeline: Entry[] = [
