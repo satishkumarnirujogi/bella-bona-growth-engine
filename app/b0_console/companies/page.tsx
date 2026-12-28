@@ -15,7 +15,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const cards = await loadBoard(campaign.id);
   return (
     <main className={css.page}>
-      <p><Link href="/b0_console">{t("Approvals")}</Link> · <Link href="/b2_outreach">{t("Outreach")}</Link></p>
       <h1>{t("Companies in {city}", { city: campaign.city })}</h1>
       <nav className={css.tabs} aria-label={t("City")}>
         {campaigns.map((c) => <Link key={c.id} href={`/b0_console/companies?campaign=${encodeURIComponent(c.key)}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>)}

@@ -4,11 +4,10 @@
 export const ui = {
   // Start page and shared
   "Growth engine": "Growth Engine",
-  "Build": "Baustein",
-  "Database": "Datenbank",
   "Wrong login: {login}": "Falscher Login: {login}",
   "Connected, sees {n} leads": "Verbunden, sieht {n} Leads",
   "Not connected (see the server log)": "Nicht verbunden (siehe Server-Log)",
+  "Pages": "Seiten",
   "Page not found": "Seite nicht gefunden",
   "Back to the start page": "Zurück zur Startseite",
   "City": "Stadt",
