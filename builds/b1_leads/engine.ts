@@ -79,12 +79,13 @@ export async function startRun(sql: Sql, key: string, input: BatchInput = {}): P
   const open = await openRun(sql, campaign.id);
   if (open) return open;
 
-  const [source] = await sql`select key, label, kind from b1_leads.source where key = ${input.source ?? "firecrawl"}`;
+  const [source] = await sql`select key, label, kind, companies from b1_leads.source where key = ${input.source ?? "firecrawl"} and removed_at is null`;
   if (!source) throw new Error("Unknown source");
   const keywords = (input.keywords ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  const rows: BatchInput["rows"] = input.rows ?? (source.kind === "file" ? source.companies ?? [] : undefined);
   let tasks: Task[] = [];
   // An export can be uploaded for a database too, so rows decide first.
-  if (source.kind === "file" || (source.kind === "api" && input.rows)) { if (!input.rows?.length) throw new Error("The file names no companies"); }
+  if (source.kind === "file" || (source.kind === "api" && rows)) { if (!rows?.length) throw new Error("The file names no companies"); }
   else if (source.kind === "api") {
     await loadAccess(sql, source.key);
     tasks = [{ kind: "database", query: keywords.join(", "), signalType: null, own: true, source: source.key }];
@@ -117,7 +118,7 @@ export async function startRun(sql: Sql, key: string, input: BatchInput = {}): P
     return id as string;
   });
   let known = 0;
-  for (const row of input.rows ?? []) known += Number(await saveCandidate(sql, campaign.id, run, { name: row.name, domain: row.domain, foundAt: `file:${source.label}` }) === "known");
+  for (const row of rows ?? []) known += Number(await saveCandidate(sql, campaign.id, run, { name: row.name, domain: row.domain, foundAt: `file:${source.label}` }) === "known");
   if (known) await sql`update core.run set stats = stats || ${sql.json({ known })} where id = ${run}`;
   return run;
 }

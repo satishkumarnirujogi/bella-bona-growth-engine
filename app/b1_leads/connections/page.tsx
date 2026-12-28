@@ -1,17 +1,21 @@
 import Link from "next/link";
 import { getT } from "@/app/language/server";
+import { listSources } from "@/builds/b1_leads/batches";
 import { listConnections } from "@/builds/b1_leads/connections";
 import { creditsLeft } from "@/builds/b1_leads/providers";
 import { db } from "@/shared/db";
 import { requireStaff } from "@/shared/require-staff";
 import { ConnectionButtons } from "../connect";
+import { AddList, ListActions } from "../lists";
 import styles from "../leads.module.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
   await requireStaff();
-  const [t, services, credits] = await Promise.all([getT(), listConnections(db("b1_leads")), creditsLeft()]);
+  const sql = db("b1_leads");
+  const [t, services, credits, sources] = await Promise.all([getT(), listConnections(sql), creditsLeft(), listSources(sql)]);
+  const lists = sources.filter((s) => s.kind === "file");
   const own = [
     { label: "Firecrawl", use: t("Web search and page reading"), on: !!process.env.FIRECRAWL_API_KEY, note: credits === null ? "" : t("{n} credits left", { n: t.number(credits) }) },
     { label: "OpenRouter", use: t("AI texts and checks"), on: !!process.env.OPENROUTER_API_KEY, note: "" },
@@ -43,8 +47,26 @@ export default async function Page() {
           </tbody>
         </table>
       </div>
-      <h2>{t("Other tools")}</h2>
-      <p>{t("Any other tool can be used through an exported CSV file: choose + Add a source in the New batch form.")}</p>
+      <h2>{t("Uploaded lists")}</h2>
+      <p>{t("Lists from any other tool. Each one shows up under Search in when you start a batch.")}</p>
+      {lists.length > 0 && (
+        <div className={styles.scroll}>
+          <table>
+            <thead><tr><th>{t("Label")}</th><th>{t("File")}</th><th>{t("Companies")}</th><th></th></tr></thead>
+            <tbody>
+              {lists.map((s) => (
+                <tr key={s.key}>
+                  <td>{s.label}</td>
+                  <td>{s.file_name ?? t("no file yet")}{s.uploaded_at && <div className={styles.muted}>{t.date(s.uploaded_at, { timeZone: "Europe/Berlin", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div>}</td>
+                  <td className={styles.number}>{t.number(s.companies)}</td>
+                  <td><ListActions list={s} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <details className={styles.panel} open={lists.length === 0}><summary>{t("Upload a list")}</summary><AddList /></details>
     </main>
   );
 }

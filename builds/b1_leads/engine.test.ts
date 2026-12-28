@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import postgres from "postgres";
 import { leadsCsv } from "./csv";
-import { campaignOf, cityConfig, cityLabels, listBatches, addSource } from "./batches";
+import { campaignOf, cityConfig, cityLabels, listBatches, addList, listSources, removeList, replaceList } from "./batches";
 import { connect, disconnect, seal, unseal } from "./connections";
 import { endRun, rescore, startCheckAgain, startRun, step } from "./engine";
 import { companyKey, findAddress, generalEmail, htmlToPage, linkedinPage, names, numbersIn, quoted } from "./evidence";
@@ -205,12 +205,30 @@ test("credits: a batch never goes over its limit and leaves the rest waiting", a
 test("a file and a database add only new companies, matched by website first", async () => {
   const key = `sources-${Date.now()}`, city = "Teststadt";
   await consoleSql`insert into core.campaign (key, city) values (${key}, ${city})`;
-  const source = await addSource(sql, `Tool ${Date.now()}`);
-  await assert.rejects(startRun(sql, key, { source }), /names no companies/);
-  await startRun(sql, key, { source, companies: 1, credits: 50, rows: parseCompanies("Firma;Webseite\n\"Alpha; Test GmbH\";https://www.alpha.example/de\nAlpha Holding;alpha.example\nBeta Test GmbH;\n") });
+  const label = `Tool ${Date.now()}`;
+  await assert.rejects(addList(sql, label, { name: "empty.csv", rows: [] }), /names no companies/);
+  const source = await addList(sql, label, { name: "first.csv", rows: [{ name: "Old AG", domain: null }] });
+  await assert.rejects(addList(sql, label, { name: "x.csv", rows: [{ name: "X AG", domain: null }] }), /already on the list/);
+  await assert.rejects(removeList(sql, "firecrawl"), /Unknown source/);
+  await replaceList(sql, source, { name: "tool.csv", rows: parseCompanies("Firma;Webseite\n\"Alpha; Test GmbH\";https://www.alpha.example/de\nAlpha Holding;alpha.example\nBeta Test GmbH;\n") });
+  await startRun(sql, key, { source, companies: 1, credits: 50 });
   const names = async () => (await sql`select name, domain, status from b1_leads.candidate c join core.campaign k on k.id = c.campaign_id where k.key = ${key} order by name`).map((c) => [c.name, c.domain, c.status]);
   assert.deepEqual(await names(), [["Alpha; Test GmbH", "alpha.example", "new"], ["Beta Test GmbH", null, "new"]]);
   await endRun(sql, key);
+
+  const listed = async () => (await listSources(sql)).find((s) => s.key === source);
+  assert.deepEqual([(await listed())?.file_name, (await listed())?.companies, (await listed())?.ready], ["tool.csv", 3, true]);
+  await removeList(sql, source);
+  assert.equal(await listed(), undefined);
+  await assert.rejects(startRun(sql, key, { source }), /Unknown source/);
+  assert.equal((await names()).length, 2);
+  const [{ id }] = await sql`select id from core.campaign where key = ${key}`;
+  assert.equal((await listBatches(sql, id))[0].label, label);
+  assert.equal((await sql`select companies from b1_leads.source where key = ${source}`)[0].companies, null);
+  assert.equal(await addList(sql, label, { name: "again.csv", rows: [{ name: "New AG", domain: null }] }), source);
+  const unused = await addList(sql, `${label} b`, { name: "b.csv", rows: [{ name: "B AG", domain: null }] });
+  await removeList(sql, unused);
+  assert.equal((await sql`select 1 from b1_leads.source where key = ${unused}`).length, 0);
 
   await disconnect(sql, "dealfront");
   await assert.rejects(startRun(sql, key, { source: "dealfront" }), /not connected/);
