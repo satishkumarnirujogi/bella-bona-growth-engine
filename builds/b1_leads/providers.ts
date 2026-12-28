@@ -1,5 +1,7 @@
 // Adapters to outside services. The "providers" setting picks them; these are the defaults.
 import type { ChatMessage, Costed, SearchProvider, TextProvider } from "../../shared/ports";
+import { json, ProviderError } from "./request";
+import { companyDatabase, type Access, type CompanyProvider } from "./databases";
 import { htmlToPage, type Page } from "./evidence";
 
 export type JobAd = { employer: string; title: string; url: string; date: string; place: string };
@@ -12,11 +14,35 @@ export interface PageProvider {
   /** Null when the page cannot or may not be read. */
   read(url: string): Promise<Page | null>;
 }
-export type Providers = { search: SearchProvider; text: TextProvider; jobs?: JobsProvider; pages: PageProvider };
+export type Providers = { search: SearchProvider; text: TextProvider; jobs?: JobsProvider; pages: PageProvider; companies?: (source: string, access: Access) => CompanyProvider };
 
-/** A service failed or is not set up; the work can be tried again later. */
-export class ProviderError extends Error {
-  constructor(message: string, readonly status?: number) { super(message); }
+
+export { ProviderError };
+/** The batch has used the credits it was allowed. What is left to do waits for the next batch. */
+export class LimitReached extends ProviderError {
+  constructor() { super("The credit limit of this batch is reached"); }
+}
+
+/** Counts search credits and refuses a call that could go over the limit. */
+export class Meter {
+  private held = 0;
+  private spent = 0;
+  constructor(private left = Infinity) {}
+  get remaining() { return this.left - this.held; }
+  async use<T>(most: number, call: () => Promise<{ value: T; credits: number }>): Promise<T> {
+    if (most > this.remaining) throw new LimitReached();
+    this.held += most;
+    try {
+      const { value, credits } = await call();
+      this.left -= credits;
+      this.spent += credits;
+      return value;
+    } finally {
+      this.held -= most;
+    }
+  }
+  /** Credits used since the last call of this. */
+  take() { const n = this.spent; this.spent = 0; return n; }
 }
 
 const AGENT = "LeadResearchBot/1.0";
@@ -27,25 +53,10 @@ function key(name: string): string {
   return value;
 }
 
-async function json(url: string, init: RequestInit, what: string): Promise<any> {
-  for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) }).catch((e) => {
-      throw new ProviderError(`${what} could not be reached: ${e.cause?.code ?? e.message}`);
-    });
-    if (res.ok) return res.json();
-    const body = await res.text();
-    // OpenRouter also refuses while other running requests hold the last of the balance; that passes.
-    const busy = res.status === 429 || (res.status === 402 && body.includes("in-flight"));
-    if ((!busy && res.status < 500) || attempt === (busy ? 6 : 2))
-      throw new ProviderError(`${what} answered ${res.status}: ${body.slice(0, 200)}`, res.status);
-    await new Promise((r) => setTimeout(r, attempt * 5_000));
-  }
-}
-
 /** The free plan allows two requests at a time; other plans can raise it. */
 let slots = Number(process.env.FIRECRAWL_CONCURRENCY) || 2;
 const waiting: (() => void)[] = [];
-async function firecrawl(path: string, body: object) {
+async function firecrawl(path: string, body: object): Promise<any> {
   if (slots > 0) slots--;
   else await new Promise<void>((go) => waiting.push(go));
   try {
@@ -63,10 +74,13 @@ const firecrawlCall = (path: string, body: object) =>
     body: JSON.stringify(body),
   }, "Firecrawl");
 
-function firecrawlSearch(country: string): SearchProvider {
+function firecrawlSearch(country: string, meter: Meter): SearchProvider {
   return {
     async search(query, limit) {
-      const out = await firecrawl("search", { query, limit, country, sources: [{ type: "web" }], lane: "instant", domainTools: false });
+      const out = await meter.use(2, async () => {
+        const value = await firecrawl("search", { query, limit, country, sources: [{ type: "web" }], lane: "instant", domainTools: false });
+        return { value, credits: value.creditsUsed ?? 2 };
+      });
       const value = (out.data?.web ?? []).map((r: any) => ({ url: r.url, title: r.title ?? "", snippet: r.description ?? "" }));
       return { value, costUsd: 0, model: "firecrawl" }; // free tier: 2 credits per search, 1,000 a month
     },
@@ -95,7 +109,7 @@ function openrouterText(model: string): TextProvider {
 const plain = (markdown: string) => markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\n\s*\n+/g, "\n");
 
 /** Reads a page itself, politely: obeys robots.txt, one agent name, small limits. Falls back to Firecrawl for script-only pages. */
-function directPages(): PageProvider {
+function directPages(meter: Meter): PageProvider {
   const robots = new Map<string, Promise<RegExp[]>>();
   const get = (url: string) =>
     fetch(url, { headers: { "User-Agent": AGENT, "Accept-Language": "de,en;q=0.7" }, signal: AbortSignal.timeout(12_000) });
@@ -122,7 +136,10 @@ function directPages(): PageProvider {
       if (!process.env.FIRECRAWL_API_KEY) return null;
       try {
         // One credit a page, and a PDF is billed by its pages, so only the first few are read.
-        const out = await firecrawl("scrape", { url, formats: ["markdown", "links"], onlyMainContent: false, parsers: [{ type: "pdf", maxPages: 3 }] });
+        const out = await meter.use(3, async () => {
+          const value = await firecrawl("scrape", { url, formats: ["markdown", "links"], onlyMainContent: false, parsers: [{ type: "pdf", maxPages: 3 }] });
+          return { value, credits: value.data?.metadata?.creditsUsed ?? 1 };
+        });
         return { url, text: plain(out.data?.markdown ?? ""), links: (out.data?.links ?? []).map((l: string) => ({ url: l, text: "" })) };
       } catch (error) {
         // No credits, a bad key or too many calls is our problem; anything else is a page that cannot be read.
@@ -131,6 +148,16 @@ function directPages(): PageProvider {
       }
     },
   };
+}
+
+/** Firecrawl credits left on the account, or null when that cannot be told. Asking is free. */
+export async function creditsLeft(): Promise<number | null> {
+  if (!process.env.FIRECRAWL_API_KEY) return null;
+  try {
+    const res = await fetch("https://api.firecrawl.dev/v2/team/credit-usage", { headers: { Authorization: `Bearer ${process.env.FIRECRAWL_API_KEY}` }, signal: AbortSignal.timeout(3_000), cache: "no-store" });
+    const left = (await res.json()).data?.remainingCredits;
+    return typeof left === "number" ? left : null;
+  } catch { return null; }
 }
 
 /** Disallow rules that apply to everyone. */
@@ -153,7 +180,7 @@ export function disallowed(robotsTxt: string): RegExp[] {
 }
 
 type Choice = { adapter?: string; model?: string } | null | undefined;
-export function pickProviders(setting: Record<string, Choice>, country: string): Providers {
+export function pickProviders(setting: Record<string, Choice>, country: string, meter = new Meter()): Providers {
   const only = (name: string, wanted: string) => {
     const adapter = setting[name]?.adapter ?? wanted;
     if (adapter !== wanted) throw new Error(`No ${name} adapter called "${adapter}" in the lead engine`);
@@ -162,8 +189,9 @@ export function pickProviders(setting: Record<string, Choice>, country: string):
   only("text", "openrouter");
   if (setting.jobs?.adapter) throw new Error(`No jobs adapter called "${setting.jobs.adapter}" in the lead engine`);
   return {
-    search: firecrawlSearch(country),
+    search: firecrawlSearch(country, meter),
     text: openrouterText(setting.text?.model ?? "anthropic/claude-haiku-5.5"),
-    pages: directPages(),
+    pages: directPages(meter),
+    companies: companyDatabase,
   };
 }

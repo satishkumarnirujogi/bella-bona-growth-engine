@@ -16,6 +16,12 @@ export function numbersIn(text: string): number[] {
   return (text.match(/\d{1,3}(?:[.,\s\u00a0\u202f']\d{3})+(?!\d)|\d+/g) ?? []).map((n) => Number(n.replace(/\D/g, "")));
 }
 
+/** The website in a list from another tool, which may be written with or without https://. */
+export const websiteOf = (text: unknown): string | null => {
+  const url = typeof text === "string" ? text.trim() : "";
+  return /^[^\s]+\.[^\s]+$/.test(url) ? domainOf(/^https?:\/\//i.test(url) ? url : `https://${url}`) : null;
+};
+
 const LEGAL = /\b(gmbh|co|kg|kgaa|ag|se|ug|mbh|ohg|gbr|ev|eg|holding|group|gruppe|deutschland|germany|haftungsbeschränkt|inc|ltd)\b/g;
 /** Spellings of one company share a key: "DATEV eG" and "Datev". */
 export function companyKey(name: string): string {
