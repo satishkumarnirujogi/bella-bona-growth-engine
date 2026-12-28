@@ -2,6 +2,7 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { decide } from "@/builds/b0_console/approvals";
+import { removeDocument } from "@/builds/b0_console/documents";
 import { readForm, saveSettings } from "@/builds/b0_console/settings";
 import { requireStaff } from "@/shared/require-staff";
 
@@ -25,6 +26,12 @@ export async function save(_before: unknown, form: FormData): Promise<{ saved?: 
   }
   revalidatePath("/b0_console/settings");
   return { saved: true };
+}
+
+export async function deleteDocument(id: string): Promise<void> {
+  await requireStaff();
+  await removeDocument(String(id));
+  revalidatePath("/b0_console/settings");
 }
 
 /** The name typed at sign-in. Everyone shares one password, so this is a label and not proof of identity. */
