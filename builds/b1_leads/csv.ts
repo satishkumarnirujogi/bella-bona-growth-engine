@@ -2,7 +2,7 @@ import type { Sql } from "postgres";
 import { loadCampaign } from "./engine";
 
 export async function readLeads(sql: Sql, campaignId: string) {
-  return sql`select l.rank::int, l.score::float, l.company_name, l.domain, l.website, co.street, co.postal_code, l.city, l.industry,
+  return sql`select l.company_id, l.rank::int, l.score::float, l.company_name, l.domain, l.website, co.street, co.postal_code, l.city, l.industry,
       l.facts, l.signals, l.score_breakdown, p.full_name, p.role_title, p.source_url as contact_source, b.number as batch, b.started_at as batch_at
     from core.v_lead l join core.company co on co.id = l.company_id
     left join lateral (select full_name, role_title, source_url from core.contact c

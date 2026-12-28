@@ -13,11 +13,12 @@ Every search for new companies is a batch (`b1_leads.batch`, one per `core.run` 
 
 - Your own keywords and search terms always run, for up to half of the credits. The standard terms run only while fewer than three times as many companies wait as the batch should check.
 - The credit limit is never exceeded: a call that could go over it is refused, and the company goes back to waiting. Only two people pressing "Continue" on the same batch at once could exceed it slightly.
+- Each batch has its own page, `/b1_leads/batches/<campaign>/<number>`: searches with the pages they returned, credits, and every company it kept, turned down, found or left waiting.
 - "Check known companies again" is a separate run (`check_again`), those not checked for longest first.
 
 ## Where names come from
 
-`b1_leads.source` lists the sources. Firecrawl searches the web. Dealfront and Cognism are company databases (`databases.ts`), written from their public documentation and not yet tried with a real account. Any other tool works through a CSV export ("+ Add a source"). Whatever the source, each company is then checked on public pages, which uses Firecrawl credits.
+`b1_leads.source` lists the sources. Firecrawl searches the web. Dealfront and Cognism are company databases (`databases.ts`), written from their public documentation and not yet tried with a real account. Any other tool works through a CSV export: "+ Upload a list" saves it under a label, for use in any batch. Only company names and websites are read from the file. Removing a list deletes them; the label stays in the database, hidden, if a batch used it. Whatever the source, each company is then checked on public pages, which uses Firecrawl credits.
 
 Keys for Dealfront and Cognism are entered under `/b1_leads/connections`, tested, and stored encrypted in `b1_leads.connection`. The encryption key comes from the password in `DATABASE_URL_B1_LEADS`, so after changing that password the services have to be connected again.
 

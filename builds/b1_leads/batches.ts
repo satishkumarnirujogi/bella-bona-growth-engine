@@ -43,28 +43,52 @@ export async function campaignOf(sql: Sql, cityLabel: string): Promise<string> {
   return key;
 }
 
-export type Source = { key: string; label: string; kind: "web" | "api" | "file"; ready: boolean };
+export type Source = { key: string; label: string; kind: "web" | "api" | "file"; ready: boolean; file_name: string | null; companies: number; uploaded_at: Date | null };
 export async function listSources(sql: Sql): Promise<Source[]> {
-  return sql<Source[]>`select key, s.label, s.kind, s.kind <> 'api' or c.source is not null as ready
-    from b1_leads.source s left join b1_leads.connection c on c.source = s.key order by s.kind = 'web' desc, s.kind = 'api' desc, s.created_at, s.label desc`;
+  return sql<Source[]>`select key, s.label, s.kind, case s.kind when 'api' then c.source is not null when 'file' then s.companies is not null else true end as ready,
+      s.file_name, coalesce(jsonb_array_length(s.companies), 0) as companies, s.uploaded_at
+    from b1_leads.source s left join b1_leads.connection c on c.source = s.key where s.removed_at is null
+    order by s.kind = 'web' desc, s.kind = 'api' desc, s.created_at, s.label desc`;
 }
 
-export async function addSource(sql: Sql, name: string): Promise<string> {
+export type ListFile = { name: string; rows: { name: string; domain: string | null }[] };
+const check = (file: ListFile) => { if (!file.rows.length) throw new Error("The file names no companies"); return file; };
+
+/** Saves an uploaded list under a label. The label of a removed list can be used again. */
+export async function addList(sql: Sql, name: string, file: ListFile): Promise<string> {
   const text = name.trim().replace(/\s+/g, " ");
   const key = slug(text).replaceAll("-", "_").slice(0, 40);
-  if (key.length < 2 || text.length > 60) throw new Error("Give the source a name of 2 to 60 characters");
-  const [row] = await sql`insert into b1_leads.source (key, label, kind) values (${key}, ${text}, 'file') on conflict do nothing returning key`;
-  if (!row) throw new Error("This source is already on the list");
+  if (key.length < 2 || text.length > 60) throw new Error("Give the list a label of 2 to 60 characters");
+  const { name: fileName, rows } = check(file);
+  const [row] = await sql`insert into b1_leads.source (key, label, kind, file_name, companies, uploaded_at) values (${key}, ${text}, 'file', ${fileName}, ${sql.json(rows)}, now())
+    on conflict (key) do update set label = excluded.label, file_name = excluded.file_name, companies = excluded.companies, uploaded_at = now(), removed_at = null
+      where source.kind = 'file' and source.removed_at is not null returning key`;
+  if (!row) throw new Error("This label is already on the list");
   return row.key;
 }
 
+export async function replaceList(sql: Sql, key: string, file: ListFile) {
+  const { name, rows } = check(file);
+  const done = await sql`update b1_leads.source set file_name = ${name}, companies = ${sql.json(rows)}, uploaded_at = now() where key = ${key} and kind = 'file' and removed_at is null`;
+  if (!done.count) throw new Error("Unknown source");
+}
+
+/** Deletes the uploaded companies and takes the label off the list. What batches found with it stays. */
+export async function removeList(sql: Sql, key: string) {
+  await sql.begin(async (tx) => {
+    const done = await tx`update b1_leads.source set removed_at = now(), file_name = null, companies = null, uploaded_at = null where key = ${key} and kind = 'file' and removed_at is null`;
+    if (!done.count) throw new Error("Unknown source");
+    await tx`delete from b1_leads.source s where key = ${key} and not exists (select 1 from b1_leads.batch b where b.source = s.key)`;
+  });
+}
+
 export type Batch = {
-  number: number; source: string; kind: Source["kind"]; label: string; keywords: string; settings: { terms: string[] | null; companies: number | null; credits: number | null };
+  run_id: string; finished_at: Date | null; cost_usd: number; number: number; source: string; kind: Source["kind"]; label: string; keywords: string; settings: { terms: string[] | null; companies: number | null; credits: number | null };
   status: string; started_at: Date; stats: Record<string, any>; queries: string[]; found: number; kept: number; rejected: number; waiting: number;
 };
 /** "Kept" and "turned down" count each company in the batch that decided on it, "found" and "waiting" in the batch that first named it. */
 export const listBatches = (sql: Sql, campaign: string) => sql<Batch[]>`
-  select b.number, b.source, s.kind, s.label, b.keywords, b.settings, r.status, r.started_at, r.stats,
+  select b.run_id, r.finished_at, r.cost_usd::float, b.number, b.source, s.kind, s.label, b.keywords, b.settings, r.status, r.started_at, r.stats,
     (select coalesce(jsonb_agg(t->>'query' order by n) filter (where n <= (r.cursor->>'next')::int and t->>'kind' = 'web'), '[]')
        from jsonb_array_elements(coalesce(r.cursor->'tasks', '[]')) with ordinality x(t, n)) as queries,
     (select count(*)::int from b1_leads.candidate c where c.found_run_id = b.run_id) as found,
@@ -73,6 +97,24 @@ export const listBatches = (sql: Sql, campaign: string) => sql<Batch[]>`
     (select count(*)::int from b1_leads.candidate c where c.checked_run_id = b.run_id and c.status = 'rejected') as rejected
   from b1_leads.batch b join core.run r on r.id = b.run_id join b1_leads.source s on s.key = b.source
   where b.campaign_id = ${campaign} order by b.number desc`;
+
+export type Named = { name: string; domain: string | null; status: string; reason: string | null; found_at: string | null; is_new: boolean; checked_in: number | null };
+/** Every name this batch brought or decided on. A known name that a later batch named again is listed there only. */
+export const batchNames = (sql: Sql, run: string) => sql<Named[]>`
+  select c.name, c.domain, c.status, c.reason, c.found_at, c.found_run_id is not distinct from ${run} as is_new, b.number as checked_in
+  from b1_leads.candidate c left join b1_leads.batch b on b.run_id = c.checked_run_id
+  where ${run} in (c.found_run_id, c.named_run_id, c.checked_run_id) order by lower(c.name)`;
+
+/** The searches a batch sent, in order, with the pages each one returned. */
+export async function batchSearches(sql: Sql, batch: Batch) {
+  const rows = await sql<{ query: string; pages: { url: string; title?: string }[] | null }[]>`
+    select query, case when jsonb_typeof(raw) = 'array' then raw end as pages from b1_leads.search_hit where run_id = ${batch.run_id} and url like 'search:%' order by query`;
+  const pages = new Map(rows.map((r) => [r.query, r.pages]));
+  return {
+    names: batch.queries.map((query) => ({ query, pages: pages.get(query) ?? null })),
+    companies: rows.filter((r) => !batch.queries.includes(r.query)),
+  };
+}
 
 export const standardTerms = async (sql: Sql, language = "de-DE"): Promise<string[]> =>
   (await sql`select template from b1_leads.search_term where active and kind = 'web' and language = ${language} order by signal_type nulls last, template`).map((t) => t.template);
