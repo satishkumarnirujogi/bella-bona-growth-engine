@@ -15,6 +15,7 @@ const PAGES = [
   ["/b2_outreach", "Outreach"],
   ["/b3_creative", "Creative engine"],
   ["/b4_inbound/inbox", "Lead magnet inbox"],
+  ["/costs", "Costs"],
   ["/b0_console/settings", "Settings"],
 ] as const satisfies readonly (readonly [string, Text])[];
 
