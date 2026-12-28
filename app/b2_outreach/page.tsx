@@ -3,7 +3,7 @@ import { getT } from "@/app/language/server";
 import { calendarProvider } from "@/builds/b2_outreach/calendar";
 import { loadSettings, position, sql } from "@/builds/b2_outreach/context";
 import { listCallRequests } from "@/builds/b2_outreach/requests";
-import { testMailbox } from "@/builds/b2_outreach/test-mail";
+import { mailbox as ownMailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
 import { blocked } from "@/shared/do-not-contact";
 import { CompanyLink } from "./company-link";
 import { DraftAll, SyncEvents } from "./controls";
@@ -38,7 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
      where v.campaign_id = ${campaign.id} order by rank limit 100`;
   const settings = await loadSettings(campaign.id);
   const requests = await listCallRequests(campaign.id, settings);
-  const mailbox = testMailbox();
+  const mailbox = ownMailbox();
   const calendar = calendarProvider(settings.providers, settings.timeZone) !== null;
   const { linkedin } = settings.outreach;
   const show = (date: Date) => t.date(date, { ...WHEN, timeZone: settings.timeZone });
@@ -61,17 +61,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           <article className={css.card}>
             <h3>{t("Company email")} <span className={mailbox ? css.approved : css.pending}>{mailbox ? t("connected") : t("not connected")}</span></h3>
             <p>{mailbox ?? t("No mailbox is set up in Vercel.")}</p>
-            <p>{t("Sends test emails to this address only. Real sending would use the company's Microsoft 365 mailbox, once Bella&Bona agrees.")}</p>
+            {mailbox && <p>{sendsToCompanies() ? t("Emails go to companies whose contact has agreed to them.") : t("Trial mode: every email you send arrives in this mailbox.")}</p>}
+            <p><Link href="/b2_outreach/send">{t("Approved messages")}</Link></p>
           </article>
           <article className={css.card}>
             <h3>{t("Google Calendar")} <span className={calendar ? css.approved : css.pending}>{calendar ? t("connected") : t("not connected")}</span></h3>
             <p>{calendar ? t("The agent offers times that are free there, and bookings are saved there. The company gets no invitation.")
               : t("The agent offers simulated times, and bookings are only saved in this app.")}</p>
+            {!calendar && (
+              <details><summary>{t("How to connect")}</summary>
+                <ol>
+                  <li>{t("In Google Cloud, create a project and enable the Google Calendar API.")} <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noreferrer">{t("Open")}</a></li>
+                  <li>{t("Create a service account, and under Keys add a key of the type JSON. A file is downloaded.")} <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noreferrer">{t("Open")}</a></li>
+                  <li>{t("In Google Calendar, share the calendar with the email address of the service account. Choose \"Make changes to events\".")} <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noreferrer">{t("Open")}</a></li>
+                  <li>{t("In Vercel, add two environment variables: GOOGLE_CALENDAR_ID with the calendar ID, and GOOGLE_SERVICE_ACCOUNT_KEY with the whole content of the file. Then redeploy.")}</li>
+                </ol>
+              </details>
+            )}
           </article>
           <article className={css.card}>
-            <h3>LinkedIn <span className={css.pending}>{t("sent by hand")}</span></h3>
+            <h3>LinkedIn</h3>
             <p>{linkedin.sender || t("No colleague is chosen yet.")}{linkedin.page_url && <> · <a href={linkedin.page_url} target="_blank" rel="noreferrer">{t("Company page")}</a></>}</p>
-            <p>{t("LinkedIn has no connection that lets an app or a company page write to people first. A colleague sends the text from their own profile.")} <Link href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
+            <p>{t("Copy each text and paste it on LinkedIn, because LinkedIn does not let apps write to people.")} <Link href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
             <p><Link href={`/b2_outreach/linkedin?campaign=${campaign.key}`}>{t("Connection notes")}</Link></p>
           </article>
         </div>

@@ -18,6 +18,7 @@ export default async function Page() {
       <h1>{t("Approvals")}</h1>
       <p>{count === 0 ? t("Nothing is waiting for you.") : count === 1 ? t("1 draft is waiting. Approving unlocks a draft. It does not send anything.")
         : t("{n} drafts are waiting. Approving unlocks a draft. It does not send anything.", { n: count })}</p>
+      <p><Link href="/b2_outreach/send">{t("Preview and send approved messages")}</Link></p>
       {hidden > 0 && <p>{t("Hidden because the company is on the do-not-contact list: {n}", { n: hidden })} <Link href="/b0_console/do-not-contact">{t("Do-not-contact list")}</Link></p>}
       {groups.map((group) => (
         <section key={group.key} id={`c${group.key}`} className={css.group}>
@@ -29,7 +30,7 @@ export default async function Page() {
               <Draft title={item.title} preview={item.preview} isMessage={item.subject_type === "message"}>
                 {item.subject_type === "message" && <Reasons reasons={item.reasons} />}
               </Draft>
-              <Review ids={[item.id]} label={t("Approve")} />
+              <Review ids={[item.id]} label={t("Approve")} sendPage={item.subject_type === "message" ? `/b2_outreach/send/${item.subject_id}` : undefined} />
             </article>
           ))}
         </section>

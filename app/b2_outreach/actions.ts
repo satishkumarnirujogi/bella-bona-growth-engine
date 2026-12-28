@@ -5,10 +5,10 @@ import { startCall } from "@/builds/b2_outreach/call";
 import { loadSettings } from "@/builds/b2_outreach/context";
 import { draftSequence, type DraftOptions } from "@/builds/b2_outreach/draft";
 import { handleEvents, leadsToDraft } from "@/builds/b2_outreach/events";
+import { sendEmail, sendTestToOurselves } from "@/builds/b2_outreach/mail";
 import { editNote, markNote, writeNotes } from "@/builds/b2_outreach/notes";
 import { editMessage, simulateSend } from "@/builds/b2_outreach/sequence";
 import { atLocal } from "@/builds/b2_outreach/slots";
-import { sendTestToOurselves } from "@/builds/b2_outreach/test-mail";
 import { requireStaff } from "@/shared/require-staff";
 
 // Next.js hides thrown messages in production, so expected failures come back as text.
@@ -84,6 +84,11 @@ export async function changeNote(leadId: string, body: string): Promise<Result> 
 export async function tickNote(leadId: string, done: boolean): Promise<Result> {
   await requireStaff();
   return attempt(() => markNote(leadId, done));
+}
+
+export async function sendMail(messageId: string, address: string): Promise<Result> {
+  await requireStaff();
+  return attempt(() => sendEmail(messageId, address));
 }
 
 export async function sendTest(messageId: string): Promise<Result> {

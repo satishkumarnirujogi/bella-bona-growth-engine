@@ -1,10 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useT } from "@/app/language/client";
 import type { Text } from "@/app/language";
-import { cancelAppointment, draft, edit, listLeadsToDraft, saveAppointment, send, sendTest, syncEvents } from "./actions";
+import { cancelAppointment, draft, edit, listLeadsToDraft, saveAppointment, send, sendMail, sendTest, syncEvents } from "./actions";
 import { useAction } from "./use-action";
+import type { Address } from "@/builds/b2_outreach/mail";
 import css from "./outreach.module.css";
 
 /** Picks up approvals and new inbound leads whenever the page is opened. */
@@ -96,47 +97,75 @@ export function DraftOne({ leadId, contact, personas, now, hasDraft }: {
 }
 
 type Shown = { id: string; step: number; channel: string; subject: string | null; body: string; status: string; sent: boolean };
+type Preview = {
+  leadId: string; message: Shown; contact: string | null; company: string; sender: string; addresses: Address[];
+  /** The mailbox that sends, if one is connected, and whether it may write to companies. */
+  mailbox: string | null; live: boolean;
+};
 
-/** Shows a message the way its reader would see it. From here it can only be marked as sent, or go to our own mailbox as a test. */
-export function PreviewMessage({ leadId, message: m, contact, company, mailbox, sender }: {
-  leadId: string; message: Shown; contact: string | null; company: string; mailbox: boolean; sender: string;
-}) {
+/** Shows a message the way its reader would see it, and sends it. */
+export function SendMessage({ leadId, message: m, contact, company, mailbox, live, sender, addresses, children }: Preview & { children?: ReactNode }) {
   const t = useT();
   const { busy, error, run } = useAction();
-  const dialog = useRef<HTMLDialogElement>(null);
   const [done, setDone] = useState<Text>();
+  const [choice, setChoice] = useState(addresses[0]?.email ?? "other");
+  const [typed, setTyped] = useState("");
+  const to = choice === "other" ? typed.trim() : choice;
   const text = m.body.replaceAll("{{name}}", contact ?? "");
   const approved = m.status === "approved";
+  const email = m.channel === "email";
   return (
     <>
-      <button onClick={() => { setDone(undefined); dialog.current?.showModal(); }}>{t("Preview and send")}</button>
-      <dialog ref={dialog} className={css.preview} aria-label={t("Preview and send")}>
-        {m.channel === "email" ? (
-          <div className={css.mail}>
-            <h3>{m.subject}</h3>
-            <p><strong>Bella&amp;Bona</strong><br />{t("To: {name}", { name: [contact, company].filter(Boolean).join(", ") })}</p>
-            <p className={css.body}>{text}</p>
-          </div>
-        ) : (
-          <div className={css.chat}>
-            <p><strong>{contact ?? company}</strong></p>
-            <div><span aria-hidden>{sender ? sender.split(/\s+/).map((w) => w[0]).join("").slice(0, 2) : "B&B"}</span><p><strong>{sender || t("Colleague at Bella&Bona")}</strong><br />{text}</p></div>
-          </div>
-        )}
-        <div className={css.bar}>
-          {m.sent ? <span className={css.good}>{t("Marked as sent (simulation)")}</span>
-            : <button className={css.primary} disabled={!approved || busy} onClick={() => run(() => send(leadId, m.id))}>{t("Send (simulated)")}</button>}
-          {m.channel === "email" && mailbox && <button disabled={busy} onClick={() => run(() => sendTest(m.id), () => setDone("Test sent to our own mailbox."))}>{t("Send a test to our mailbox")}</button>}
-          {m.channel === "linkedin" && <button onClick={() => navigator.clipboard.writeText(text).then(() => setDone("Copied."), () => setDone("The browser did not allow copying."))}>{t("Copy text")}</button>}
-          {m.channel === "linkedin" && <a target="_blank" rel="noreferrer"
-            href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([contact, company].filter(Boolean).join(" "))}`}>{t("Find on LinkedIn")}</a>}
-          <button className={css.quiet} onClick={() => dialog.current?.close()}>{t("Close")}</button>
+      {email ? (
+        <div className={css.mail}>
+          <h3>{m.subject}</h3>
+          <p><strong>Bella&amp;Bona</strong>{mailbox && ` <${mailbox}>`}<br />{t("To: {name}", { name: to ? `${contact ?? company} <${to}>` : [contact, company].filter(Boolean).join(", ") })}</p>
+          <p className={css.body}>{text}</p>
         </div>
-        <p role="status">{done && t(done)}</p>
-        {!approved && !m.sent && <p>{t("Sending unlocks once this message is approved.")}</p>}
-        <p><small>{m.channel === "email" ? t("Nothing goes to the company. The simulated send only marks the message.")
-          : t("This page sends nothing. After the case study, a colleague would paste the text from their own profile, because a company page cannot write to people first. Until then, please send nothing.")}</small></p>
-        {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
+      ) : (
+        <div className={css.chat}>
+          <p><strong>{contact ?? company}</strong></p>
+          <div><span aria-hidden>{sender ? sender.split(/\s+/).map((w) => w[0]).join("").slice(0, 2) : "B&B"}</span><p><strong>{sender || t("Colleague at Bella&Bona")}</strong><br />{text}</p></div>
+        </div>
+      )}
+      {email && !m.sent && (
+        <div className={css.bar}>
+          <label>{t("Send to")} <select value={choice} onChange={(e) => setChoice(e.target.value)} disabled={busy}>
+            {addresses.map((a) => <option key={a.email} value={a.email}>{a.email} ({a.kind === "person" ? contact : t("general address")})</option>)}
+            <option value="other">{t("Another address…")}</option>
+          </select></label>
+          {choice === "other" && <label>{t("Email address")} <input type="email" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={200} /></label>}
+        </div>
+      )}
+      <div className={css.bar}>
+        {m.sent ? <span className={css.good}>{live ? t("Sent") : t("Sent (trial)")}</span>
+          : email && mailbox ? <button className={css.primary} disabled={!approved || busy || !to} onClick={() => run(() => sendMail(m.id, to), () => setDone(live ? "Sent." : "Sent to our own mailbox."))}>{busy ? t("Sending…") : t("Send")}</button>
+          : <button className={css.primary} disabled={!approved || busy} onClick={() => run(() => send(leadId, m.id))}>{t("Mark as sent (simulated)")}</button>}
+        {email && mailbox && !approved && <button disabled={busy} onClick={() => run(() => sendTest(m.id), () => setDone("Test sent to our own mailbox."))}>{t("Send a test to our mailbox")}</button>}
+        {!email && <button onClick={() => navigator.clipboard.writeText(text).then(() => setDone("Copied."), () => setDone("The browser did not allow copying."))}>{t("Copy text")}</button>}
+        {!email && <a target="_blank" rel="noreferrer"
+          href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([contact, company].filter(Boolean).join(" "))}`}>{t("Find on LinkedIn")}</a>}
+        {children}
+      </div>
+      <p role="status">{done && t(done)}</p>
+      {!approved && !m.sent && <p>{t("Sending unlocks once this message is approved.")}</p>}
+      <p><small>{!email ? t("Practice only: please do not send this text to anyone until the case study is over.")
+        : !mailbox ? t("No mailbox is connected, so this only marks the message.")
+        : live ? t("The email goes to the address above, if somebody there has agreed to emails.")
+        : t("Trial mode: the email goes to {mailbox}, not to the address above.", { mailbox })}</small></p>
+      {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
+    </>
+  );
+}
+
+export function PreviewMessage(props: Preview) {
+  const t = useT();
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button onClick={() => dialog.current?.showModal()}>{t("Preview and send")}</button>
+      <dialog ref={dialog} className={css.preview} aria-label={t("Preview and send")}>
+        <SendMessage {...props}><button className={css.quiet} onClick={() => dialog.current?.close()}>{t("Close")}</button></SendMessage>
       </dialog>
     </>
   );

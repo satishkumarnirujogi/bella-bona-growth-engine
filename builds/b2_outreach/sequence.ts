@@ -1,4 +1,5 @@
 import "server-only";
+import type { TransactionSql } from "postgres";
 import { assertMayContact } from "@/shared/do-not-contact";
 import { loadSettings, sql } from "./context";
 import { requestApproval } from "./draft";
@@ -49,16 +50,20 @@ async function translateEdit(messageId: string, text: { subject: string | null; 
   return english;
 }
 
-/** SIMULATION. Marks one message, or the whole sequence, as sent if, and only if, a person approved it. No code here can send anything. */
+/** SIMULATION. Marks one message, or the whole sequence, as sent. Nothing leaves the app. */
 export async function simulateSend(leadId: string, messageId?: string): Promise<void> {
   await assertMayContact(sql(), leadId);
-  await sql().begin(async (tx) => {
-    const messages = await tx<{ id: string; approved: boolean }[]>`
-      select m.id, core.is_approved('message', m.id, m.content_hash) as approved
-        from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = ${leadId}
-         and m.id = coalesce(${messageId ?? null}::uuid, m.id) for update of m`;
-    if (messages.length === 0 || messages.some((m) => !m.approved)) throw new Error(messageId ? "This message has to be approved first" : "Every message has to be approved first");
-    await tx`update b2_outreach.message set simulated_sent_at = now() where id in ${tx(messages.map((m) => m.id))}`;
-    await tx`update core.lead set stage = 'contacted', next_step = 'Wait for a reply, or call (simulation)' where id = ${leadId} and stage in ('new', 'drafted')`;
-  });
+  await sql().begin((tx) => markSent(tx, leadId, messageId));
+}
+
+/** Only what a person approved can be marked as sent, and a single message only once. */
+export async function markSent(tx: TransactionSql, leadId: string, messageId?: string): Promise<void> {
+  const messages = await tx<{ id: string; approved: boolean; sent: boolean }[]>`
+    select m.id, core.is_approved('message', m.id, m.content_hash) as approved, m.simulated_sent_at is not null as sent
+      from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = ${leadId}
+       and m.id = coalesce(${messageId ?? null}::uuid, m.id) for update of m`;
+  if (messages.length === 0 || messages.some((m) => !m.approved)) throw new Error(messageId ? "This message has to be approved first" : "Every message has to be approved first");
+  if (messageId && messages[0].sent) throw new Error("This message was already sent");
+  await tx`update b2_outreach.message set simulated_sent_at = now() where simulated_sent_at is null and id in ${tx(messages.map((m) => m.id))}`;
+  await tx`update core.lead set stage = 'contacted', next_step = 'Wait for a reply, or call (simulation)' where id = ${leadId} and stage in ('new', 'drafted')`;
 }
