@@ -5,5 +5,5 @@ export async function CompanyLink({ page, name }: { page: unknown; name: string 
   const t = await getT();
   return typeof page === "string" && page.startsWith("https://www.linkedin.com/")
     ? <a href={page} target="_blank" rel="noreferrer" aria-label={t("{name} on LinkedIn", { name })}>LinkedIn</a>
-    : <a href={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(name)}`} target="_blank" rel="noreferrer">{t("Search on LinkedIn")}</a>;
+    : <a href={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(name)}`} target="_blank" rel="noreferrer" title={t("Search on LinkedIn")}>LinkedIn</a>;
 }
