@@ -14,8 +14,8 @@ import { Timeline } from "./timeline";
 export const dynamic = "force-dynamic";
 
 /** Links come from the web, so only plain web addresses are allowed. */
-const Out = ({ url, children }: { url?: string | null; children: ReactNode }) =>
-  url && /^https?:\/\//.test(url) ? <a href={url} target="_blank" rel="noreferrer">{children}</a> : null;
+const Out = ({ url, button, children }: { url?: string | null; button?: boolean; children: ReactNode }) =>
+  url && /^https?:\/\//.test(url) ? <a className={button ? "button small" : undefined} href={url} target="_blank" rel="noreferrer">{children}</a> : null;
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   await requireStaff();
@@ -34,7 +34,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
   return (
     <main className={css.page}>
-      <p><Link href={`/b0_console/companies?campaign=${encodeURIComponent(lead.campaign_key)}`}>{t("All companies")}</Link></p>
+      <p><Link className="button small back" href={`/b0_console/companies?campaign=${encodeURIComponent(lead.campaign_key)}`}>{t("All companies")}</Link></p>
       <header className={css.top}>
         <div>
           <h1>{lead.company_name}</h1>
@@ -82,8 +82,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <h2>{t("About the company")}</h2>
             <dl>
               {lead.website && <div><dt>{t("Website")}</dt><dd><Out url={lead.website}>{lead.website.replace(/^https?:\/\//, "")}</Out></dd></div>}
-              <div><dt>LinkedIn</dt><dd>{linkedinUrl ? <Out url={linkedinUrl}>{t("Company page")}</Out>
-                : <Out url={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(lead.company_name)}`}>{t("Search on LinkedIn")}</Out>}</dd></div>
+              <div><dt>LinkedIn</dt><dd>{linkedinUrl ? <Out button url={linkedinUrl}>{t("Company page")}</Out>
+                : <Out button url={`https://www.linkedin.com/search/results/companies/?keywords=${encodeURIComponent(lead.company_name)}`}>{t("Search on LinkedIn")}</Out>}</dd></div>
               <div><dt>{t("Address")}</dt><dd>{[lead.street, [lead.postal_code, lead.city].filter(Boolean).join(" ")].filter(Boolean).join(", ") || "–"}</dd></div>
               <div><dt>{t("People on site")}</dt><dd>{typeof size?.value === "number" ? <>{size.is_estimate && "≈ "}{t.number(size.value)}</> : t("Unknown")} <Out url={size?.source_url}>{t("Source")}</Out></dd></div>
               <div><dt>{t("Canteen")}</dt><dd>{canteen?.value === true ? t("Yes") : canteen?.value === false ? t("No") : t("Not stated")} <Out url={canteen?.source_url}>{t("Source")}</Out></dd></div>
@@ -115,16 +115,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {open.length === 0 && <p className={css.muted}>{t("No open tasks")}</p>}
             {open.map((x) => <Finish key={x.id} id={x.id} done={false} title={t.stored(x.title)} when={x.due_at && show(x.due_at)} late={x.due_at !== null && x.due_at < new Date()} />)}
             <TaskForm leadId={id} />
-            {done.length > 0 && <details><summary>{t("Done ({n})", { n: done.length })}</summary>{done.map((x) => <Finish key={x.id} id={x.id} done title={t.stored(x.title)} when={null} late={false} />)}</details>}
+            {done.length > 0 && <details><summary className="button small">{t("Done ({n})", { n: done.length })}</summary>{done.map((x) => <Finish key={x.id} id={x.id} done title={t.stored(x.title)} when={null} late={false} />)}</details>}
           </section>
           <section className={css.panel}>
             <h2>{t("Messages and calls")}</h2>
-            <ul>
-              <li><Link href={`/b2_outreach/lead/${id}`}>{t("Write or edit messages")}</Link></li>
-              <li><Link href={`/messages?view=calls&id=${id}`}>{t("Practice call")}</Link></li>
-              <li><Link href="/messages">{t("Approve drafts")}</Link></li>
-            </ul>
-            {!block?.entry_id && <AddCompany leadId={id} reasons={reasons} />}
+            <div className="actions">
+              <Link className="button" href={`/b2_outreach/lead/${id}`}>{t("Write or edit messages")}</Link>
+              <Link className="button" href={`/messages?view=calls&id=${id}`}>{t("Practice call")}</Link>
+              <Link className="button" href="/messages">{t("Approve drafts")}</Link>
+              {!block?.entry_id && <AddCompany leadId={id} reasons={reasons} />}
+            </div>
           </section>
         </div>
       </div>

@@ -11,7 +11,7 @@
 .page li strong + small { display: inline; white-space: nowrap; margin-left: 0.4rem; }
 .page .late { color: var(--bad-ink); font-weight: 600; }
 .who { text-align: right; }
-.go { composes: button from global; flex: none; }
+.go { composes: button from global; flex: none; white-space: nowrap; }
 .never { composes: tag bad from global; white-space: nowrap; }
 .page details { margin-top: 2.5rem; font-size: 0.9rem; }
 @media (max-width: 40rem) { .page li { flex-direction: column; align-items: start; } .who { text-align: left; } }

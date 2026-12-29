@@ -23,7 +23,7 @@ export default async function Page() {
   const state = (on: boolean) => <span className={styles.tag} data-good={on || undefined}>{on ? t("connected") : t("not connected")}</span>;
   return (
     <main className={styles.page}>
-      <p><Link href="/b1_leads">{t("Back to the companies")}</Link></p>
+      <p><Link className="button small back" href="/b1_leads">{t("Back to the companies")}</Link></p>
       <h1>{t("Connections")}</h1>
       <p>{t("Services the lead engine uses to find and check companies.")}</p>
       <div className={styles.scroll}>
@@ -66,7 +66,7 @@ export default async function Page() {
           </table>
         </div>
       )}
-      <details className={styles.panel} open={lists.length === 0}><summary>{t("Upload a list")}</summary><AddList /></details>
+      <details className={styles.panel} open={lists.length === 0}><summary className="button">{t("Upload a list")}</summary><AddList /></details>
     </main>
   );
 }

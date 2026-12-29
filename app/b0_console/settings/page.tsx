@@ -12,7 +12,7 @@ export default async function Page() {
     <main>
       <h1>{t("Settings")}</h1>
       <p>{t("What you save here is used from the next call. It applies to every city.")}</p>
-      <p><Link href="/b0_console/do-not-contact">{t("Do-not-contact list")}</Link></p>
+      <p><Link className="button" href="/b0_console/do-not-contact">{t("Do-not-contact list")}</Link></p>
       <SettingsForm settings={settings} documents={documents} />
     </main>
   );

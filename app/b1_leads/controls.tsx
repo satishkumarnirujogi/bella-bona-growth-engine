@@ -55,7 +55,7 @@ export function Controls({ campaign, running, go }: { campaign: string; running:
         {busy && <button onClick={() => { stop.current = true; }}>{t("Pause")}</button>}
         {running && !busy && <button onClick={() => once(() => endBatch(campaign))}>{t("End it here")}</button>}
         <button onClick={() => once(() => call("&action=rescore"))} disabled={busy}>{t("Score again")}</button>
-        <a href={`/b1_leads/csv?campaign=${encodeURIComponent(campaign)}`} download>{t("Download CSV")}</a>
+        <a className="button" href={`/b1_leads/csv?campaign=${encodeURIComponent(campaign)}`} download>{t("Download CSV")}</a>
       </div>
       {log.length > 0 && <ol className={styles.log} aria-live="polite">{log.map((line, i) => <li key={log.length - i}>{line.split(" · ").map(t.stored).join(" · ")}</li>)}</ol>}
     </section>

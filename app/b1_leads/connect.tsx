@@ -29,7 +29,7 @@ export function ConnectDialog({ source, label, onClose, onUpload }: { source: st
       <h2 id="connect-title">{t("Connect {source}", { source: label })}</h2>
       <p>{t("{source} needs an account with API access.", { source: label })} {t(service.cost)}</p>
       <ol>
-        <li><a href={service.url} target="_blank" rel="noreferrer">{t("Open {source} and create a key", { source: label })}</a><div className={styles.muted}>{service.path}</div></li>
+        <li><a className="button small" href={service.url} target="_blank" rel="noreferrer">{t("Open {source} and create a key", { source: label })}</a><div className={styles.muted}>{service.path}</div></li>
         <li>{t("Copy it and paste it here")}
           {service.fields.map((f) => (
             <label key={f.name}>{t(f.label)}<input type="password" autoComplete="off" value={access[f.name] ?? ""} onChange={(e) => setAccess({ ...access, [f.name]: e.target.value })}

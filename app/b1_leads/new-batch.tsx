@@ -86,14 +86,14 @@ export function NewBatch({ campaign, city, cities, sources, terms: standard, ind
         <div className={styles.actions}>
           {source.ready ? <span className={styles.tag} data-good>{t("connected")}</span> : <button type="button" onClick={() => setAsking(true)}>{t("Connect {source}", { source: source.label })}</button>}
           <button type="button" className={styles.quiet} onClick={() => { setUpload(!upload); setFile(null); }}>{upload ? t("Use the connection instead") : t("Upload an exported list instead")}</button>
-          <Link href="/b1_leads/connections">{t("Manage connections")}</Link>
+          <Link className="button" href="/b1_leads/connections">{t("Manage connections")}</Link>
         </div>
       )}
       {asking && <ConnectDialog source={source.key} label={source.label} onClose={() => setAsking(false)} onUpload={() => { setAsking(false); setUpload(true); }} />}
 
       {!adding && source.kind === "web" && (
         <details className={styles.terms}>
-          <summary>{t("Search terms ({n} of {all} on)", { n: terms.filter((x) => x.on).length, all: terms.length })}</summary>
+          <summary className="button small">{t("Search terms ({n} of {all} on)", { n: terms.filter((x) => x.on).length, all: terms.length })}</summary>
           <p className={styles.muted}>{t("{city} is the city and {year} this year. {industry} searches once for each of {n} industries, {town} once for each nearby town.", { n: industries })}</p>
           <ul>{terms.map((x) => (
             <li key={x.id}>

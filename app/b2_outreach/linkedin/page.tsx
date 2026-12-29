@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
 
   return (
     <main className={css.page}>
-      <p><Link href={`/b2_outreach?campaign=${campaign.key}`}>{t("All companies")}</Link></p>
+      <p><Link className="button small back" href={`/b2_outreach?campaign=${campaign.key}`}>{t("All companies")}</Link></p>
       <p className={css.notice}>{t("Practice only. This page sends nothing, and until the case study is over nobody should be contacted.")}</p>
       <h1>{t("Connection notes for {city}", { city: campaign.city })}</h1>
       <p>{t("LinkedIn forbids tools that send connection requests by themselves. So the app writes the notes, and a colleague sends them one by one from their own profile.")}</p>
@@ -34,19 +34,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
         <li>{t("Find the person on LinkedIn, press Connect and paste the note.")}</li>
         <li>{t("Mark it as done here.")}</li>
       </ol>
-      <p><strong>{t("Done today: {done} of {limit}", { done: doneToday, limit: linkedin.daily_limit })}</strong> · {linkedin.sender || t("No colleague is chosen yet.")} · <Link href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
+      <p><strong>{t("Done today: {done} of {limit}", { done: doneToday, limit: linkedin.daily_limit })}</strong> · {linkedin.sender || t("No colleague is chosen yet.")} <Link className="button small" href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
       <p><small>{t("Free LinkedIn accounts can add a note to only a few requests a month. For more, the colleague needs a paid account.")}</small></p>
       <div className={css.bar}>
         {toWrite > 0 && <WriteNotes campaignId={campaign.id} count={Math.min(10, toWrite)} />}
         <span>{t("{n} companies still need a note.", { n: toWrite })} {noPerson > 0 && t("{n} have no named person, so there is nobody to connect with.", { n: noPerson })}</span>
       </div>
-      {waiting > 0 && <p>{t("Notes waiting for approval: {n}", { n: waiting })} <Link href="/messages">{t("Messages")}</Link></p>}
+      {waiting > 0 && <p>{t("Notes waiting for approval: {n}", { n: waiting })} <Link className="button small" href="/messages">{t("Messages")}</Link></p>}
       {open.map((n, i) => {
         const text = n.body.replaceAll("{{name}}", n.contact_name);
         return (
           <article key={n.lead_id} className={css.card}>
             <h3>{n.contact_name}{n.role_title && `, ${n.role_title}`} <span className={css[n.status]}>{t.stored(n.status)}</span></h3>
-            <p>#{n.rank} <Link href={`/b2_outreach/lead/${n.lead_id}`}>{n.company_name}</Link> · <CompanyLink page={n.linkedin_page} name={n.company_name} /></p>
+            <p>#{n.rank} <Link href={`/b2_outreach/lead/${n.lead_id}`}>{n.company_name}</Link> <CompanyLink page={n.linkedin_page} name={n.company_name} /></p>
             <p className={css.body}>{text}</p>
             <small>{t("{n} of {limit} characters", { n: text.length, limit: NOTE_LIMIT })}</small>
             {n.status === "rejected" && <p>{t("What should change")}: {n.review}</p>}
@@ -56,7 +56,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       })}
       {done.length > 0 && (
         <details>
-          <summary>{t("Done: {n}", { n: done.length })}</summary>
+          <summary className="button small">{t("Done: {n}", { n: done.length })}</summary>
           {done.map((n) => (
             <div key={n.lead_id} className={css.bar}>
               <span>{n.contact_name}, {n.company_name} · {t.date(n.done_at!, { timeZone, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>

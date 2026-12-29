@@ -12,7 +12,7 @@ export default async function Page({ searchParams }: PageProps<"/b4_inbound/priv
       <LanguageLinks lang={lang} />
       <h1>{t.title}</h1>
       {t.paragraphs.map((text) => <p key={text}>{text}</p>)}
-      <p><Link href={`/b4_inbound?lang=${lang}`}>{t.back}</Link></p>
+      <p><Link className={styles.secondary} href={`/b4_inbound?lang=${lang}`}>{t.back}</Link></p>
     </main>
   );
 }

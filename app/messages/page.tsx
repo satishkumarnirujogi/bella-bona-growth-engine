@@ -93,7 +93,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <Link key={v} href={`/messages?view=${v}`} aria-current={v === view ? "page" : undefined}>{t(VIEWS[v])}{counts[v] > 0 && <span> {counts[v]}</span>}</Link>
         ))}
       </nav>
-      {view === "review" && hidden > 0 && <p className={css.muted}>{t("Hidden because the company is on the do-not-contact list: {n}", { n: hidden })} <Link href="/b0_console/do-not-contact">{t("Do-not-contact list")}</Link></p>}
+      {view === "review" && hidden > 0 && <p className={css.muted}>{t("Hidden because the company is on the do-not-contact list: {n}", { n: hidden })} <Link className="button small" href="/b0_console/do-not-contact">{t("Do-not-contact list")}</Link></p>}
       <Keys next={next && link(next)} before={before && link(before)} />
       <div className={css.columns} data-open={wanted ? true : undefined}>
         <nav className={css.list} aria-label={t(VIEWS[view])}>
@@ -108,7 +108,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           ))}
         </nav>
         <div className={css.middle}>
-          <p className={css.back}><Link href={`/messages?view=${view}`}>{t("Back to the list")}</Link></p>
+          <p className={css.back}><Link className="button small back" href={`/messages?view=${view}`}>{t("Back to the list")}</Link></p>
           {(shown || (view === "calls" && leadId)) && <Suspense><Title leadId={leadId!} /></Suspense>}
           {panel}
         </div>
@@ -192,7 +192,7 @@ async function Decided({ t, item }: { t: T; item: Item }) {
         message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }}>
         {!m.simulated_sent_at && <EditMessage id={m.id} subject={m.subject} body={m.body} />}
       </SendMessage>
-      {item.state === "changes" && <p><Link href={`/b2_outreach/lead/${item.lead_id}`}>{t("Rewrite all messages with AI")}</Link></p>}
+      {item.state === "changes" && <p><Link className="button" href={`/b2_outreach/lead/${item.lead_id}`}>{t("Rewrite all messages with AI")}</Link></p>}
     </div>
   );
 }
@@ -214,9 +214,11 @@ async function Company({ leadId }: { leadId: string }) {
         <div><dt>{t("Advertising by email")}</dt><dd>{agreed("email")}</dd></div>
         <div><dt>{t("Phone calls")}</dt><dd>{agreed("phone")}</dd></div>
       </dl>
-      <p><Link href={`/b0_console/companies/${leadId}`}>{t("Open the company page")}</Link></p>
-      <p><CompanyLink page={fact("linkedin_page")} name={lead.company_name} /></p>
-      <p><Link href={`/b2_outreach/lead/${leadId}`}>{t("Write or edit messages")}</Link></p>
+      <div className="actions">
+        <Link className="button small" href={`/b0_console/companies/${leadId}`}>{t("Open the company page")}</Link>
+        <CompanyLink page={fact("linkedin_page")} name={lead.company_name} />
+        <Link className="button small" href={`/b2_outreach/lead/${leadId}`}>{t("Write or edit messages")}</Link>
+      </div>
     </section>
   );
 }

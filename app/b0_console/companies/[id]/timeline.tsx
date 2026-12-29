@@ -38,7 +38,7 @@ export function Timeline({ leadId, entries }: { leadId: string; entries: Item[] 
                   <p className={css.body}>{body}</p>
                 </details>
               ) : e.kind === "note" ? <><p className={css.body}>{e.text}</p><p className={css.muted}>{e.title}</p></>
-                : <p>{t.stored(e.text ?? e.title)} {e.kind === "call" && <Link href={`/b2_outreach/lead/${leadId}#call`}>{t("Transcript")}</Link>}</p>}
+                : <p>{t.stored(e.text ?? e.title)} {e.kind === "call" && <Link className="button small" href={`/b2_outreach/lead/${leadId}#call`}>{t("Transcript")}</Link>}</p>}
             </li>
           );
         })}

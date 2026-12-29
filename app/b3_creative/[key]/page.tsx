@@ -19,7 +19,7 @@ export default async function Page({ params }: PageProps<"/b3_creative/[key]">) 
   const sound = ad.asset_paths.find((p) => p.endsWith(".mp3"));
   return (
     <main className={css.page}>
-      <p><Link href={`/b3_creative${campaign ? `?city=${campaign.key}` : ""}`}>{t("All ads")}</Link></p>
+      <p><Link className="button small back" href={`/b3_creative${campaign ? `?city=${campaign.key}` : ""}`}>{t("All ads")}</Link></p>
       <h1>{ad.hook}</h1>
       <p>{t.stored(ad.angle_label)} · {t("For {persona}", { persona: t.stored(ad.persona_label) })} · {t.stored(ad.format)}, {ad.platform === "meta" ? "Meta" : "LinkedIn"} · {ad.batch} · {t("cost {amount}", { amount: t.usd(ad.cost_usd, 3) })}{ad.made_by === "hand" && ` · ${t("made by hand")}`}</p>
       <div className={css.media}><Media ad={ad} all /></div>
@@ -31,7 +31,7 @@ export default async function Page({ params }: PageProps<"/b3_creative/[key]">) 
       <h2>{t("Quality check")}</h2>
       <ul className={css.checks}>{ad.qc_report.map((c, i) => <li key={i} className={c.passed ? undefined : css.error}><strong>{c.passed ? t("Yes") : t("No")}: {t.stored(c.check)}.</strong> {t.stored(c.reason)}</li>)}</ul>
       <div className={css.bar}>
-        {ad.approval === "pending" && <Link href="/b0_console">{t("Approve or reject it in the console")}</Link>}
+        {ad.approval === "pending" && <Link className="button" href="/b0_console">{t("Approve or reject it in the console")}</Link>}
         {ad.approval === "approved" && <span className={css.good}>{t("Approved")}</span>}
         {ad.approval === "rejected" && <span className={css.error}>{t("Rejected")}{ad.note && `: ${ad.note}`}</span>}
         <Again briefId={ad.brief_id} />

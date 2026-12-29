@@ -46,7 +46,7 @@ export default async function Page() {
   return (
     <main className={styles.inbox} lang={t.lang}>
       <h1>{t("Lead magnet inbox")}</h1>
-      <p><a href="/b4_inbound">{t("Open the lunch calculator")}</a></p>
+      <p><a className="button" href="/b4_inbound">{t("Open the lunch calculator")}</a></p>
       {rows.length === 0 && <p>{t("Nothing yet. Fill in the calculator form and it appears here.")}</p>}
       <div className={styles.scroll}>
         {rows.length > 0 && (
@@ -57,7 +57,7 @@ export default async function Page() {
                 <tr key={row.id}>
                   <td>{time(row.created_at)}<br />{row.city}{row.is_test && <><br /><mark>Test</mark></>}</td>
                   <td><b>{row.company}</b><br />{row.full_name}{row.role && `, ${t.stored(row.role)}`}<br />{row.email}{row.phone && <><br />{row.phone}</>}</td>
-                  <td>{t("{n} on site", { n: t.number(row.inputs.headcount) })}<br />{t("{amount} per dish", { amount: euro(t.lang, row.result.chosen.subsidy) })}<br />{t("{amount} a month", { amount: euro(t.lang, row.result.chosen.monthlyTotal, 0) })}<br /><a href={`/b4_inbound/memo/${row.id}`}>{t("Proposal")}</a></td>
+                  <td>{t("{n} on site", { n: t.number(row.inputs.headcount) })}<br />{t("{amount} per dish", { amount: euro(t.lang, row.result.chosen.subsidy) })}<br />{t("{amount} a month", { amount: euro(t.lang, row.result.chosen.monthlyTotal, 0) })}<br /><a className="button small" href={`/b4_inbound/memo/${row.id}`}>{t("Proposal")}</a></td>
                   <td><b>{t.stored(row.stage)}</b><br />{t.stored(row.next_step)}{row.next_step_at && <><br />{t("Due {time}", { time: time(row.next_step_at) })}</>}<br />{t("Agreed to: {list}", { list: row.channels.map(t.stored).join(", ") || t("no further contact") })}</td>
                   <td>
                     {row.events.map((e) => <div key={e.summary}>{t.stored(e.summary)}</div>)}
