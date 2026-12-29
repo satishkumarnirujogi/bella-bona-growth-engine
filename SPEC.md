@@ -93,7 +93,7 @@ Create companies and leads with `core.ensure_company(name, domain, city)` and `c
 | `sequence.drafted` | `b2_outreach` | Console timeline |
 | `call.completed` | `b2_outreach` | Console timeline |
 | `creative.ready` | `b3_creative` | Console gallery |
-| `inbound.submitted` | `b4_inbound` | `b2_outreach`, which may call if `call_consent` is true |
+| `inbound.submitted` | `b4_inbound` | `b2_outreach`, which may call if `call_consent` is true; `b1_leads`, which looks up companies that are not on the list yet |
 | `followup.sent` | `b4_inbound` | Console timeline |
 | `approval.decided` | `b0_console` | `b2_outreach`, `b3_creative` |
 

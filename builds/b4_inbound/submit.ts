@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { db } from "@/shared/db";
 import { calculate, maxSubsidy, taxFreeSubsidy, type Inputs, type Result, type Rule } from "./calc";
 import { getCampaign, getRule } from "./config";
+import { findCompany } from "./match";
 import { texts, type FieldError } from "./texts";
 import { validate, type Submission } from "./validate";
 
@@ -66,7 +67,8 @@ export async function submit(raw: unknown, ip: string): Promise<{ id: string } |
   try {
     return await sql.begin(async (tx) => {
       // Without a company domain the database cannot recognise a returning company, so look for the same person there.
-      const [{ company }] = await tx<{ company: string }[]>`
+      const match = await findCompany(tx, campaign.id, s.company, s.domain);
+      const [{ company }] = match ? [{ company: match.id }] : await tx<{ company: string }[]>`
         select coalesce(
           (select c.company_id from core.contact c join core.company co on co.id = c.company_id
             where ${s.domain}::text is null and lower(c.email) = ${s.email} and c.source_kind = ${sourceKind}
@@ -91,9 +93,12 @@ export async function submit(raw: unknown, ip: string): Promise<{ id: string } |
 
       const facts: [string, number | string | boolean][] = [["headcount_onsite", s.inputs.headcount]];
       if (s.lunchNow) facts.push(["lunch_solution", s.lunchNow], ["has_canteen", s.lunchNow === "canteen"]);
-      for (const [key, value] of facts) {
+      // Only the name matched: the person may be from another company, so a proven fact stays the better one.
+      const confidence = match?.by === "name" ? 0.5 : 0.8;
+      // A test never adds facts to a company that somebody else found.
+      for (const [key, value] of s.isTest && match && !match.own ? [] : facts) {
         await tx`insert into core.fact (company_id, key, value, confidence, note)
-                 values (${company}, ${key}, ${tx.json(value)}, 0.8, 'Stated in the lead magnet form')`;
+                 values (${company}, ${key}, ${tx.json(value)}, ${confidence}, 'Stated in the lead magnet form')`;
       }
 
       const [{ lead, headcount_min }] = await tx<{ lead: string; headcount_min: number }[]>`
@@ -115,7 +120,7 @@ export async function submit(raw: unknown, ip: string): Promise<{ id: string } |
       await tx`
         insert into core.event (type, campaign_id, lead_id, summary, data, is_simulated)
         values ('inbound.submitted', ${campaign.id}, ${lead}, ${`Lead magnet: ${s.inputs.headcount} on site`},
-                ${tx.json({ submission_id: id, contact_id: contact.id, call_consent: s.callConsent, email_consent: s.emailConsent, language: s.lang })}, ${s.isTest})`;
+                ${tx.json({ submission_id: id, contact_id: contact.id, call_consent: s.callConsent, email_consent: s.emailConsent, language: s.lang, company_match: match?.by ?? "new" })}, ${s.isTest})`;
 
       // The first follow-up is a task for sales. It is saved together with the lead, so it cannot get lost.
       const [task] = await tx<{ id: string }[]>`

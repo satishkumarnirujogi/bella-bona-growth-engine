@@ -16,6 +16,12 @@ Every search for new companies is a batch (`b1_leads.batch`, one per `core.run` 
 - Each batch has its own page, `/b1_leads/batches/<campaign>/<number>`: searches with the pages they returned, credits, and every company it kept, turned down, found or left waiting.
 - "Check known companies again" is a separate run (`check_again`), those not checked for longest first.
 
+## Companies from the lunch calculator
+
+`inbound.submitted` events are read by `checkInbound` (`app/inbound-check.ts` calls it after each submission). A company that is already on the list is left alone. Any other gets a `core.run` of kind `check_inbound`: its website is read, facts are saved on the row the form created, and it is scored. If it does not fit, the lead and the facts stay and the reason shows in the inbox. Test submissions are skipped.
+
+Reading a website is free unless it only works through Firecrawl. `INBOUND` in `engine.ts` caps this at 5 credits per submission, 30 credits in 30 days and 20 companies a day, because the form is public. News is not searched; "Check known companies again" adds it.
+
 ## Where names come from
 
 `b1_leads.source` lists the sources. Firecrawl searches the web. Dealfront and Cognism are company databases (`databases.ts`), written from their public documentation and not yet tried with a real account. Any other tool works through a CSV export: "+ Upload a list" saves it under a label, for use in any batch. Only company names and websites are read from the file. Removing a list deletes them; the label stays in the database, hidden, if a batch used it. Whatever the source, each company is then checked on public pages, which uses Firecrawl credits.

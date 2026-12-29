@@ -1,4 +1,6 @@
 // Adapters to outside services. The "providers" setting picks them; these are the defaults.
+import { lookup } from "node:dns/promises";
+import { BlockList, isIP } from "node:net";
 import type { ChatMessage, Costed, SearchProvider, TextProvider } from "../../shared/ports";
 import { json, ProviderError } from "./request";
 import { companyDatabase, type Access, type CompanyProvider } from "./databases";
@@ -110,11 +112,32 @@ function openrouterText(model: string): TextProvider {
 /** Markdown without images and link addresses, which would crowd out the text. */
 const plain = (markdown: string) => markdown.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\n\s*\n+/g, "\n");
 
+const PRIVATE = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3]] as const) PRIVATE.addSubnet(net, bits, "ipv4");
+for (const [net, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8], ["64:ff9b::", 96]] as const) PRIVATE.addSubnet(net, bits, "ipv6");
+export const isPrivate = (ip: string) => PRIVATE.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4");
+
+/** Websites can come from the public form, so no address may lead into a private network, not even through a redirect. */
+async function publicFetch(address: string, init: RequestInit): Promise<Response> {
+  let url = new URL(address);
+  for (let hop = 0; hop < 6; hop++) {
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const found = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+    if (!/^https?:$/.test(url.protocol) || found.some((a) => isPrivate(a.address))) throw new Error("Not a public address");
+    const res = await fetch(url, { ...init, redirect: "manual" });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!next) return res;
+    await res.body?.cancel();
+    url = new URL(next, url);
+  }
+  throw new Error("Too many redirects");
+}
+
 /** Reads a page itself, politely: obeys robots.txt, one agent name, small limits. Falls back to Firecrawl for script-only pages. */
 function directPages(meter: Meter): PageProvider {
   const robots = new Map<string, Promise<RegExp[]>>();
   const get = (url: string) =>
-    fetch(url, { headers: { "User-Agent": AGENT, "Accept-Language": "de,en;q=0.7" }, signal: AbortSignal.timeout(12_000) });
+    publicFetch(url, { headers: { "User-Agent": AGENT, "Accept-Language": "de,en;q=0.7" }, signal: AbortSignal.timeout(12_000) });
   const blocked = (origin: string) => {
     let rules = robots.get(origin);
     if (!rules) {

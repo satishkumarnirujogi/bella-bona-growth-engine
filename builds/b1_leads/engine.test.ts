@@ -5,9 +5,9 @@ import postgres from "postgres";
 import { leadsCsv } from "./csv";
 import { campaignOf, cityConfig, cityLabels, listBatches, addList, listSources, removeList, replaceList } from "./batches";
 import { connect, disconnect, seal, unseal } from "./connections";
-import { endRun, rescore, startCheckAgain, startRun, step } from "./engine";
+import { checkInbound, endRun, INBOUND, rescore, startCheckAgain, startRun, step } from "./engine";
 import { companyKey, findAddress, generalEmail, htmlToPage, linkedinPage, names, numbersIn, quoted } from "./evidence";
-import { disallowed, Meter, ProviderError, type Providers } from "./providers";
+import { disallowed, isPrivate, LimitReached, Meter, ProviderError, type Providers } from "./providers";
 import { score } from "./scoring";
 import { parseCompanies } from "./upload";
 import { applyView, parseView } from "./view";
@@ -18,7 +18,8 @@ const sql = postgres(process.env.DATABASE_URL_B1_LEADS ?? `postgresql://b1_leads
 const consoleSql = postgres(process.env.DATABASE_URL_B0_CONSOLE ?? `postgresql://b0_console:local@${base}`, { max: 1 });
 // Pages and searches are kept for a week, which would hide what a second test run does.
 beforeEach(async () => { await sql`delete from b1_leads.page_cache where url like '%.example/%'`; await sql`delete from b1_leads.search_hit where query like '%Teststadt%'`; });
-after(async () => { await sql.end(); await consoleSql.end(); });
+const formSql = postgres(process.env.DATABASE_URL_B4_INBOUND ?? `postgresql://b4_inbound:local@${base}`, { max: 1 });
+after(async () => { await formSql.end(); await sql.end(); await consoleSql.end(); });
 
 test("evidence helpers", () => {
   assert.deepEqual(numbersIn("rund 1.200 Mitarbeiter, 8,500 worldwide, seit 1966"), [1200, 8500, 1966]);
@@ -250,6 +251,59 @@ test("a file and a database add only new companies, matched by website first", a
   assert.deepEqual([seen.length, seen[0].keywords, seen[0].known], [2, ["it"], ["alpha.example"]]);
   await endRun(sql, key);
   await disconnect(sql, "dealfront");
+});
+
+test("a company from the form is looked up once, within its credits, and what was found stays even if it does not fit", async () => {
+  const key = `inbound-${Date.now()}`, city = "Teststadt";
+  await consoleSql`insert into core.campaign (key, city) values (${key}, ${city})`;
+  const [{ id: campaign }] = await sql`select id from core.campaign where key = ${key}`;
+  const submit = async (name: string, domain: string | null, headcount: number, test = false) => {
+    const [{ company }] = await formSql`select core.ensure_company(${name}, ${domain}) as company`;
+    await formSql`insert into core.fact (company_id, key, value, confidence, note) values (${company}, 'headcount_onsite', ${headcount}, 0.8, 'Stated in the lead magnet form')`;
+    const [{ lead }] = await formSql`select core.ensure_lead(${campaign}, ${company}) as lead`;
+    await formSql`insert into core.event (type, campaign_id, lead_id, data, is_simulated) values ('inbound.submitted', ${campaign}, ${lead}, ${formSql.json({ submission_id: crypto.randomUUID(), contact_id: crypto.randomUUID(), call_consent: false })}, ${test})`;
+    return { lead, company };
+  };
+  const calls = { search: 0, page: 0 };
+  let limit = 0;
+  const pick = (_s: any, _c: string, meter: Meter): Providers => {
+    limit = Math.max(limit, meter.remaining);
+    const f = fakes(city);
+    return { ...f, search: { search: (q, l) => { calls.search++; return meter.use(2, async () => ({ value: await f.search.search(q, l), credits: 2 })); } },
+      pages: { read: async (u) => { calls.page++; if (u.includes("karriere")) throw new LimitReached(); return f.pages.read(u); } } };
+  };
+  await checkInbound(sql, pick); // whatever earlier tests left behind
+  // Domains are unique in the whole database and other tests use the same fictional sites.
+  await sql`update core.company set domain = null where domain in ('alpha.example', 'beta.example')`;
+  calls.search = calls.page = 0;
+
+  const tested = await submit("Gamma Test GmbH", "gamma.example", 80, true);
+  const alpha = await submit("Alpha Test GmbH", "alpha.example", 140);
+  const beta = await submit("Beta Test GmbH", null, 30);
+  while (await checkInbound(sql, pick));
+  assert.ok(limit <= INBOUND.credits);
+  assert.equal(calls.search, 1, "only the company without a website is searched, once");
+  const view = async (id: string) => (await sql`select * from core.v_lead where lead_id = ${id}`)[0];
+  const a = await view(alpha.lead), b = await view(beta.lead);
+  assert.equal(a.website, "https://alpha.example");
+  assert.equal(a.facts.headcount_onsite.value, 140, "the person's own number stays");
+  assert.ok(Number(a.score) > 0);
+  assert.equal(b.domain, "beta.example");
+  assert.equal(b.score, null);
+  assert.equal((await view(tested.lead)).website, null);
+  const runs = await sql`select cursor->>'lead_id' as lead, stats->>'result' as result from core.run where campaign_id = ${campaign} and kind = 'check_inbound' order by started_at`;
+  assert.deepEqual(runs.map((r) => [r.lead, r.result]), [[alpha.lead, "qualified"], [beta.lead, "Too small: about 30 people on site"]]);
+  assert.equal((await sql`select count(*)::int as n from core.lead where campaign_id = ${campaign}`)[0].n, 3, "no second row for a company");
+
+  const before = calls.page;
+  await submit("Alpha Test GmbH", "alpha.example", 150);
+  assert.equal(await checkInbound(sql, pick), 0, "a company on the list is not looked up again");
+  assert.equal(calls.page, before);
+});
+
+test("no page is read inside a private network", () => {
+  for (const ip of ["127.0.0.1", "10.1.2.3", "169.254.169.254", "192.168.0.1", "::1", "fd00::1", "::ffff:127.0.0.1"]) assert.ok(isPrivate(ip), ip);
+  for (const ip of ["93.184.216.34", "2606:4700::1111"]) assert.ok(!isPrivate(ip), ip);
 });
 
 test("stored keys open only for their own source", () => {
