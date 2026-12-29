@@ -10,13 +10,15 @@ type Campaign = { id: string; key: string; city: string; country: string; langua
 type Term = { kind: string; template: string; signal_type: string | null };
 type Vocab = { kind: string; key: string; label: string; config: Record<string, any> };
 type Ad = JobAd & { type: string };
-type Candidate = { id: string; name: string; domain: string | null; job_ads: Ad[]; found_at: string | null; article: string | null };
+type Candidate = { id: string; name: string; domain: string | null; job_ads: Ad[]; found_at: string | null; article: string | null; inbound?: Inbound };
+/** Set when the company came to us through the public form: which row it already has, and how many people it says work on site. */
+type Inbound = { company: string; headcount: number | null };
 /** `own` marks a search the user asked for: it always runs. The standard ones run only while too few companies are waiting. */
 type Task = { kind: "web" | "job" | "database"; query: string; signalType: string | null; own?: boolean; source?: string };
 type Cursor = { tasks: Task[]; next: number; maxCompanies: number; targetLeads: number | null; credits: number | null; again?: string[] };
 type Fact = { key: string; value: any; confidence: number; estimate?: boolean; url?: string; note?: string };
 type Source = { url: string; text: string; own: boolean };
-type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[]; meter: Meter; choose: (meter: Meter) => Providers; item?: Item };
+type Context = { sql: Sql; use: Providers; run: string; campaign: Campaign; icp: Icp; weights: Weights; vocab: Vocab[]; terms: Term[]; area: string[]; blocked: string[]; meter: Meter; choose: (meter: Meter) => Providers; item?: Item; inbound?: boolean };
 /** What a cost belongs to: one search, one company, or another step of the run. */
 type Item = { kind: "search" | "company" | "other"; name: string };
 type Pick = (setting: any, country: string, meter: Meter) => Providers;
@@ -220,7 +222,12 @@ async function searchRaw(ctx: Context, query: string, limit: number): Promise<Hi
   const [hit] = await ctx.sql`select h.raw from b1_leads.search_hit h join core.run r on r.id = h.run_id
     where h.url = ${"search:" + query} and (h.run_id = ${ctx.run} or r.started_at > now() - interval '7 days') and h.raw <> '{}' order by r.started_at desc limit 1`;
   if (hit) return hit.raw as Hit[];
-  const { value, costUsd } = await ctx.use.search.search(query, limit);
+  const out = await ctx.use.search.search(query, limit).catch((error) => {
+    if (ctx.inbound && error instanceof LimitReached) return null; // go on with what is free
+    throw error;
+  });
+  if (!out) return [];
+  const { value, costUsd } = out;
   await ctx.sql`insert into b1_leads.search_hit (run_id, query, url, raw)
     values (${ctx.run}, ${query}, ${"search:" + query}, ${ctx.sql.json(value)}) on conflict do nothing`;
   await count(ctx, { searches: 1 }, costUsd);
@@ -231,10 +238,11 @@ async function read(ctx: Context, url: string): Promise<Page | null> {
   if (isBlocked(ctx, url)) return null;
   const [hit] = await ctx.sql`select body from b1_leads.page_cache where url = ${url} and fetched_at > now() - interval '7 days'`;
   if (hit) return hit.body ? JSON.parse(hit.body) : null;
-  const page = await ctx.use.pages.read(url).catch((error) => {
+  let page: Page | null = null;
+  try { page = await ctx.use.pages.read(url); } catch (error) {
+    if (ctx.inbound && error instanceof LimitReached) return null; // not saved, so a later batch can still read it
     if (error instanceof ProviderError) throw error;
-    return null;
-  });
+  }
   const body = page && JSON.stringify({ ...page, text: page.text.slice(0, 40_000), links: page.links.slice(0, 400) }).replace(/\\u0000/g, "");
   await ctx.sql`insert into b1_leads.page_cache (url, body) values (${url}, ${body})
     on conflict (url) do update set body = excluded.body, fetched_at = now()`;
@@ -434,8 +442,10 @@ const showSources = (sources: Source[]) =>
 async function enrich(ctx: Context, c: Candidate): Promise<string | null> {
   const { sql, campaign, icp } = ctx;
   const queries = (kind: string) => ctx.terms.filter((t) => t.kind === kind).map((t) => fill(t.template, { company: c.name, city: campaign.city }));
+  // The form gives the website and the number of people, so searches would only add news. "Check known companies again" does that later.
   const searchAll = async (kind: string) => {
-    const found = (await Promise.all(queries(kind).map((q) => search(ctx, q)))).flat();
+    const wanted = !c.inbound ? queries(kind) : kind === "company" && !c.domain ? queries(kind).slice(0, 1) : [];
+    const found = (await Promise.all(wanted.map((q) => search(ctx, q)))).flat();
     return [...new Map(found.map((h) => [h.url, h])).values()];
   };
 
@@ -453,6 +463,10 @@ async function enrich(ctx: Context, c: Candidate): Promise<string | null> {
   const [twin] = await sql`select name from b1_leads.candidate where campaign_id = ${campaign.id} and domain = ${domain} and id <> ${c.id}
     and (status in ('qualified','working') or (status = 'rejected' and reason not like 'Website%'))`;
   if (twin) return `Same website as ${twin.name}`;
+  if (c.inbound) {
+    const [other] = await sql`select name from core.company where domain = ${domain} and id <> ${c.inbound.company}`;
+    if (other) return `Same website as ${other.name}`;
+  }
   await sql`update b1_leads.candidate set domain = ${domain} where id = ${c.id}`;
 
   // Read the pages of their site that hold the facts, then what others wrote.
@@ -518,8 +532,11 @@ Report only what a source states. Every "quote" must be copied word for word fro
   const proven = <T extends { source: number; quote: string }>(claim: T | null): (T & { url: string }) | null =>
     claim && sources[claim.source] && quoted(claim.quote, sources[claim.source].text) ? { ...claim, url: sources[claim.source].url } : null;
 
-  if (found.kind === "excluded") return "Not a private employer of the kind we sell to";
-  if (!icp.industries.includes(found.industry)) return "Outside the target industries";
+  // A company from the form came to us, so what was found is kept even if it does not fit. The first reason is what staff see.
+  let miss: string | null = null;
+  if (found.kind === "excluded") miss ??= "Not a private employer of the kind we sell to";
+  if (!icp.industries.includes(found.industry)) miss ??= "Outside the target industries";
+  if (miss && !c.inbound) return miss;
 
   // Other spellings, such as "Nuremberg", can be listed in the campaign's config.
   const towns = [...ctx.area, ...(campaign.config.city_aliases ?? [])].map(squash);
@@ -536,8 +553,9 @@ Report only what a source states. Every "quote" must be copied word for word fro
       if (seen && inPostcodes(seen.postal_code)) { address = { ...seen, source: i, url: source.url }; break; }
     }
   }
-  if (!address) return `No address in or near ${campaign.city} found on a public page`;
-  if ((campaign.config.city_aliases ?? []).includes(address.city)) address.city = campaign.city;
+  if (!address) miss ??= `No address in or near ${campaign.city} found on a public page`;
+  if (miss && !c.inbound) return miss;
+  if (address && (campaign.config.city_aliases ?? []).includes(address.city)) address.city = campaign.city;
 
   const counts = found.headcounts.map(proven).filter((h) => h !== null).filter((h) => numbersIn(h.quote).includes(h.number) && h.number > 0);
   // Several numbers may be stated; the most common reading is that the newest is the largest.
@@ -546,7 +564,9 @@ Report only what a source states. Every "quote" must be copied word for word fro
   const facts: Fact[] = [];
   if (total) facts.push({ key: "headcount_total", value: total.number, confidence: 0.8, url: total.url, note: total.quote });
   let headcount = 0;
-  if (site) {
+  const stated = c.inbound?.headcount;
+  if (stated) headcount = stated; // saved with the form, and better than any public number
+  else if (site) {
     headcount = site.number;
     facts.push({ key: "headcount_onsite", value: headcount, confidence: 0.8, url: site.url, note: site.quote });
   } else if (total && total.number > (icp.group_min ?? 2500)) {
@@ -562,8 +582,9 @@ Report only what a source states. Every "quote" must be copied word for word fro
         : `Estimate: company states ${total.number} people in total, and no other site was found`,
     });
   } else return "Number of employees not found";
-  if (headcount < icp.headcount_min) return `Too small: about ${headcount} people on site`;
-  if (icp.headcount_max && Number.isFinite(headcount) && headcount > icp.headcount_max) return `Too large: about ${headcount} people on site`;
+  if (headcount < icp.headcount_min) miss ??= `Too small: about ${headcount} people on site`;
+  if (icp.headcount_max && Number.isFinite(headcount) && headcount > icp.headcount_max) miss ??= `Too large: about ${headcount} people on site`;
+  if (miss && !c.inbound) return miss;
 
   const canteen = proven(found.canteen), lunch = proven(found.lunch_solution);
   const looked = `Looked at ${sources.length} pages, not stated`;
@@ -585,7 +606,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
   // The article that named the company comes first: it may be the proof.
   const news = [...(c.article ? [{ url: c.article, title: "", snippet: "" }] : []), ...(await searchAll("news")).filter((h) => h.url !== c.article)];
   const { claims, staff } = await newsSignals(ctx, c.name, news, sources, isOwn);
-  if (!site && staff) {
+  if (!site && !stated && staff) {
     // News often gives the number for this site when the company's own pages do not.
     if (staff.number < icp.headcount_min) return `Too small: ${staff.number} people on site`;
     facts.splice(facts.findIndex((f) => f.key === "headcount_onsite"), 1,
@@ -603,9 +624,16 @@ Report only what a source states. Every "quote" must be copied word for word fro
     .sort((a, b) => Number(vague(a.role)) - Number(vague(b.role)) || place(a.persona) - place(b.persona))[0];
 
   await sql.begin(async (tx) => {
-    const [{ id: company }] = await tx`select core.ensure_company(${c.name}, ${domain}, ${address.city}) as id`;
-    await tx`update core.company set name = ${c.name}, website = ${`https://${domain}`}, street = ${address.street}, postal_code = ${address.postal_code},
-      city = ${address.city}, industry = ${found.industry} where id = ${company}`;
+    let company = c.inbound?.company;
+    if (company) {
+      await tx`update core.company set domain = coalesce(domain, ${domain}), website = coalesce(website, ${`https://${domain}`}), street = coalesce(street, ${address?.street ?? null}),
+        postal_code = coalesce(postal_code, ${address?.postal_code ?? null}), city = coalesce(city, ${address?.city ?? null}),
+        industry = coalesce(industry, ${found.industry === "other" ? null : found.industry}) where id = ${company}`;
+    } else {
+      [{ id: company }] = await tx<{ id: string }[]>`select core.ensure_company(${c.name}, ${domain}, ${address!.city}) as id`;
+      await tx`update core.company set name = ${c.name}, website = ${`https://${domain}`}, street = ${address!.street}, postal_code = ${address!.postal_code},
+        city = ${address!.city}, industry = ${found.industry} where id = ${company}`;
+    }
     await saveFacts(tx, company, facts);
     await saveSignals(tx, company, signals);
     if (person)
@@ -616,7 +644,7 @@ Report only what a source states. Every "quote" must be copied word for word fro
     await tx`select core.ensure_lead(${campaign.id}, ${company}, ${tx.json({ channel: "lead_engine", run_id: ctx.run, found_at: c.found_at,
       ...(batch && { batch: batch.number, batch_at: batch.started_at.toISOString() }) })})`;
   });
-  return null;
+  return miss;
 }
 
 function emailFact(company: string, domain: string, pages: Page[]): Fact {
@@ -764,10 +792,68 @@ Report only what a source states about this company and this area. "quote" is co
   return { claims, staff };
 }
 
+// ---------- companies from the public form ----------
+
+/** Anyone can fill in the form, so what one submission, one day and one month may use is fixed here. */
+export const INBOUND = { credits: 5, creditsPer30Days: 30, checksPerDay: 20 };
+
+/** Looks up companies that came in through the lead magnet and are not on the list yet. Returns how many it looked up. */
+export async function checkInbound(sql: Sql, pick: Pick): Promise<number> {
+  let checked = 0;
+  while (checked < 3) { // more would not fit into one request; the next call goes on
+    const [used] = await sql`select count(*) filter (where started_at > now() - interval '1 day')::int as checks, coalesce(sum((stats->>'credits')::numeric), 0)::float as credits
+      from core.run where build = 'b1_leads' and kind = 'check_inbound' and started_at > now() - interval '30 days'`;
+    if (used.checks >= INBOUND.checksPerDay) return checked;
+    const [event] = await sql`select id, lead_id, is_simulated from core.claim_events(array['inbound.submitted'], 1)`;
+    if (!event) return checked;
+    try {
+      // A test costs nothing.
+      if (!event.is_simulated && await checkInboundLead(sql, event.lead_id, pick, Math.min(INBOUND.credits, Math.max(0, INBOUND.creditsPer30Days - used.credits)))) checked++;
+      await sql`select core.finish_event(${event.id})`;
+    } catch (error) {
+      await sql`select core.finish_event(${event.id}, ${String(error).slice(0, 300)})`;
+      throw error; // the event waits for the next call
+    }
+  }
+  return checked;
+}
+
+async function checkInboundLead(sql: Sql, leadId: string, pick: Pick, credits: number): Promise<boolean> {
+  const [lead] = await sql`select v.company_id, v.company_name, v.domain, v.score, v.campaign_key, v.facts, c.config from core.v_lead v join core.campaign c on c.id = v.campaign_id where v.lead_id = ${leadId}`;
+  if (!lead || lead.config.is_sample) return false;
+  const campaign = await loadCampaign(sql, lead.campaign_key);
+  const key = companyKey(lead.company_name);
+  const [known] = await sql<(Candidate & { status: string })[]>`select id, name, domain, job_ads, found_at, article, status from b1_leads.candidate
+    where campaign_id = ${campaign.id} and (domain = ${lead.domain} or key = ${key}) order by domain is not distinct from ${lead.domain} desc limit 1`;
+  const other = !!known?.domain && !!lead.domain && known.domain !== lead.domain;
+  if (known ? !other && ["qualified", "working"].includes(known.status) : lead.score !== null) return false; // on the list already
+
+  const [{ id: run }] = await sql`insert into core.run (campaign_id, kind, cursor) values (${campaign.id}, 'check_inbound', ${sql.json({ lead_id: leadId })}) returning id`;
+  const done = (result: string) => sql`update core.run set status = 'done', finished_at = now(), stats = stats || ${sql.json({ result })} where id = ${run}`;
+  if (other) { await done(`Another company with this name is already known: ${known.domain}`); return true; }
+
+  const [c] = known
+    ? await sql<Candidate[]>`update b1_leads.candidate set status = 'working', run_id = ${run}, domain = coalesce(domain, ${lead.domain}), updated_at = now() where id = ${known.id} returning id, name, domain, job_ads, found_at, article`
+    : await sql<Candidate[]>`insert into b1_leads.candidate (campaign_id, key, name, domain, found_at, status, run_id, found_run_id, named_run_id)
+        values (${campaign.id}, ${key}, ${lead.company_name}, ${lead.domain}, 'inbound:form', 'working', ${run}, ${run}, ${run}) returning id, name, domain, job_ads, found_at, article`;
+  try {
+    const ctx: Context = { ...await context(sql, run, campaign, pick, new Meter(credits)), inbound: true };
+    const reason = await booked(ctx, { kind: "company", name: c.id }, (own) => enrich(own, { ...c, inbound: { company: lead.company_id, headcount: lead.facts?.headcount_onsite?.value ?? null } }));
+    await sql`update b1_leads.candidate set status = ${reason ? "rejected" : "qualified"}, reason = ${reason}, updated_at = now(), checked_run_id = coalesce(checked_run_id, ${run}) where id = ${c.id}`;
+    await rescore(sql, campaign.key, leadId);
+    await done(reason ?? "qualified");
+    return true;
+  } catch (error) {
+    await sql`update b1_leads.candidate set status = ${known?.status ?? "new"}, updated_at = now() where id = ${c.id}`;
+    await sql`update core.run set status = 'failed', finished_at = now(), error = ${String(error).slice(0, 500)} where id = ${run}`;
+    throw error;
+  }
+}
+
 // ---------- 3. score ----------
 
 /** Scores every lead of a campaign from what is saved. Costs nothing, so weights can be changed and tried at once. */
-export async function rescore(sql: Sql, key: string): Promise<number> {
+export async function rescore(sql: Sql, key: string, onlyLead: string | null = null): Promise<number> {
   const campaign = await loadCampaign(sql, key);
   const icp = await setting<Icp>(sql, campaign.id, "icp");
   const weights = await setting<Weights>(sql, campaign.id, "scoring");
@@ -783,7 +869,7 @@ export async function rescore(sql: Sql, key: string): Promise<number> {
       (select jsonb_build_object('role', coalesce(c.role_title, c.persona), 'persona', c.persona)
          from core.contact c where c.company_id = l.company_id and c.is_decision_maker order by c.created_at limit 1) as contact
     from core.v_lead l where l.campaign_id = ${campaign.id}
-      and (l.domain is null or l.domain <> all (${out}))`;
+      and (l.domain is null or l.domain <> all (${out})) and (${onlyLead}::uuid is null or l.lead_id = ${onlyLead})`;
   for (const l of leads) {
     const h = l.facts.headcount_onsite;
     const { total, parts } = score({
