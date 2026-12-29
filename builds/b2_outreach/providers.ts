@@ -6,7 +6,23 @@ import type {
 // Adapter for OpenRouter. The "providers" setting can replace any model or voice without a code change:
 // {"speech": {"model": "microsoft/mai-voice-2.1-flash", "voice": "de-DE-Mia:MAI-Voice-2.1-Flash"}}
 type Choice = { adapter?: string; model?: string; voice?: string } | null | undefined;
-export type ProviderSetting = { text?: Choice; speech?: Choice; transcription?: Choice; calendar?: Choice };
+export type ProviderSetting = { text?: Choice; speech?: Choice; transcription?: Choice; calendar?: Choice; call?: Choice };
+
+/**
+ * Who carries a call. "browser" is the practice call, where a colleague plays the prospect.
+ * A phone service such as Retell AI is one more CallProvider: "dial" hands it the number and the prompt from callPrompt(), and its webhook
+ * saves the transcript and ends with finishCall(). startCall() must then demand a recorded consent to calls (UWG §7), and SPEC.md rule 6 has to change first.
+ */
+export interface CallProvider {
+  name: string;
+  dial?(call: { callId: string; to: string; language: string; prompt: string }): Promise<void>;
+}
+const CALL_PROVIDERS: Record<string, CallProvider> = { browser: { name: "browser" } };
+export function callProvider(setting: ProviderSetting): CallProvider {
+  const provider = CALL_PROVIDERS[setting.call?.adapter ?? "browser"];
+  if (!provider) throw new Error(`There is no adapter for calls named "${setting.call!.adapter}"`);
+  return provider;
+}
 
 const BASE = "https://openrouter.ai/api/v1";
 const DEFAULTS = {

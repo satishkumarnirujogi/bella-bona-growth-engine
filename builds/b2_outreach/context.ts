@@ -25,6 +25,7 @@ const DEFAULT_STEPS: Step[] = [
   { channel: "linkedin", wait_days: 3 },
   { channel: "email", wait_days: 4 },
   { channel: "linkedin", wait_days: 5 },
+  { channel: "phone", wait_days: 5 }, // the text is a plan for the AI caller
 ];
 
 // From the case study. Add "product" to the brand setting to change it.

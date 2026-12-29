@@ -50,7 +50,7 @@ async function translateEdit(messageId: string, text: { subject: string | null; 
   return english;
 }
 
-/** SIMULATION. Marks one message, or the whole sequence, as sent. Nothing leaves the app. */
+/** SIMULATION. Marks one message, or all emails and LinkedIn messages, as sent. Nothing leaves the app. */
 export async function simulateSend(leadId: string, messageId?: string): Promise<void> {
   await assertMayContact(sql(), leadId);
   await sql().begin((tx) => markSent(tx, leadId, messageId));
@@ -60,7 +60,7 @@ export async function simulateSend(leadId: string, messageId?: string): Promise<
 export async function markSent(tx: TransactionSql, leadId: string, messageId?: string): Promise<void> {
   const messages = await tx<{ id: string; approved: boolean; sent: boolean }[]>`
     select m.id, core.is_approved('message', m.id, m.content_hash) as approved, m.simulated_sent_at is not null as sent
-      from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = ${leadId}
+      from b2_outreach.message m join b2_outreach.sequence s on s.id = m.sequence_id where s.lead_id = ${leadId} and m.channel <> 'phone'
        and m.id = coalesce(${messageId ?? null}::uuid, m.id) for update of m`;
   if (messages.length === 0 || messages.some((m) => !m.approved)) throw new Error(messageId ? "This message has to be approved first" : "Every message has to be approved first");
   if (messageId && messages[0].sent) throw new Error("This message was already sent");

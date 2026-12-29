@@ -14,6 +14,7 @@ import { CompanyLink } from "../b0_console/company-link";
 import { Copy } from "../b0_console/copy";
 import { Draft } from "../b0_console/draft";
 import { Reasons } from "../b0_console/reasons";
+import { channelName } from "../b2_outreach/channel";
 import { CallSection } from "../b2_outreach/call-section";
 import { EditMessage, SendMessage, SyncEvents } from "../b2_outreach/controls";
 import { NoteTools } from "../b2_outreach/linkedin/controls";
@@ -30,14 +31,13 @@ type View = keyof typeof VIEWS;
 /** One line of the list on the left. */
 type Row = { id: string; lead_id: string | null; title: string; line: string; tag?: { text: string; tone: "wait" | "bad" }; heading?: string; query?: string };
 
-const channel = (t: T, name: string) => t.stored(name === "linkedin" ? "LinkedIn" : "Email");
 const day = (t: T, date: Date) => t.date(date, { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short" });
 
 /** A title such as "Company, step 1 (email)" without the company, which the list already shows. */
 function what(t: T, item: Pending, company: string | null) {
   const rest = company && item.title.startsWith(`${company}, `) ? item.title.slice(company.length + 2) : item.title;
   const step = /^step (\d+) \((\w+)\)$/.exec(rest);
-  if (step) return t("Step {n}: {channel}", { n: step[1], channel: channel(t, step[2]) });
+  if (step) return t("Step {n}: {channel}", { n: step[1], channel: channelName(t, step[2]) });
   return item.subject_type === "connection_note" ? t("LinkedIn connection note") : t.stored(rest);
 }
 
@@ -50,19 +50,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
 
   const drafts = groups.flatMap((group) => group.items.map((item) => ({ group, item })));
   const by = (state: Item["state"]) => decided.filter((d) => d.state === state);
-  const counts: Record<View, number> = { review: drafts.length, ready: by("ready").length, calls: callers.requests.length, changes: by("changes").length, sent: by("sent").length };
+  const counts: Record<View, number> = { review: drafts.length, ready: by("ready").length, calls: callers.requests.length + callers.planned.length, changes: by("changes").length, sent: by("sent").length };
   const now = new Date();
-  const line = (d: Item) => (d.kind === "note" ? t("LinkedIn connection note") : t("Step {n}: {channel}", { n: d.step!, channel: channel(t, d.channel) }));
+  const line = (d: Item) => (d.kind === "note" ? t("LinkedIn connection note") : t("Step {n}: {channel}", { n: d.step!, channel: channelName(t, d.channel) }));
+  const due = (d: { after: number | null; due_at: Date | null }): Row["tag"] =>
+    d.after === null || (d.due_at && d.due_at <= now) ? undefined : { text: d.due_at ? t("From {day}", { day: day(t, d.due_at) }) : t("After step {n}", { n: d.after }), tone: "wait" };
   const rows: Row[] = view === "review"
     ? drafts.map(({ group, item }) => ({ id: item.subject_id, lead_id: group.lead_id, title: group.lead_id ? group.title : t.stored(item.title), line: group.lead_id ? what(t, item, group.title) : t.stored(group.title) }))
     : view === "calls" ? [
       ...callers.requests.map((r, i): Row => ({ id: r.lead_id, lead_id: r.lead_id, title: r.company_name, line: r.contact_name, query: `&call=${r.language ?? "asked"}`, heading: i ? undefined : t("Calls people asked for"),
         tag: r.blocked ? { text: t("Do not contact"), tone: "bad" } : { text: r.due_at <= now ? t("Due now") : day(t, r.due_at), tone: "wait" } })),
+      ...callers.planned.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, title: c.company_name, line: t("Call plan approved"), heading: i ? undefined : t("Planned calls"), tag: due(c) })),
       ...callers.called.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, title: c.company_name, line: `${t.stored((c.outcome ?? "").replaceAll("_", " "))} · ${day(t, c.at!)}`, heading: i ? undefined : t("Earlier calls") })),
       ...callers.practice.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, title: c.company_name, line: t("Practice call"), heading: i ? undefined : t("Practise with a top company") })),
     ]
     : by(view).map((d) => ({ id: d.id, lead_id: d.lead_id, title: d.company_name, line: line(d) + (d.sent_at ? ` · ${day(t, d.sent_at)}` : ""),
-      tag: view !== "ready" || d.after === null || (d.due_at && d.due_at <= now) ? undefined : { text: d.due_at ? t("From {day}", { day: day(t, d.due_at) }) : t("After step {n}", { n: d.after }), tone: "wait" } }));
+      tag: view === "ready" ? due(d) : undefined }));
 
   const link = (row: Row) => `/messages?view=${view}&id=${row.id}${row.query ?? ""}`;
   // What was just sent or changed stays on screen, although it has left this list. So does a company that was called from its own page.
@@ -145,7 +148,7 @@ async function Review({ t, group, item, next, nextCompany, link, position }: {
       </div>
       <Decide key={`decide-${item.id}`} id={item.id} next={next ? link(next) : "/messages"} position={t("{n} of {all}", position)}
         company={group.lead_id && group.items.length > 1 ? { ids: group.items.map((i) => i.id), next: nextCompany ? link(nextCompany) : "/messages" } : null} />
-      <p className={css.muted}>{t("Approving unlocks a draft. It does not send anything.")}</p>
+      <p className={css.muted}>{/\(phone\)$/.test(item.title) ? t("This is the plan for the AI call. Once approved, the call waits under Calls. Nobody is called.") : t("Approving unlocks a draft. It does not send anything.")}</p>
     </>
   );
 }
@@ -171,9 +174,19 @@ async function Decided({ t, item }: { t: T; item: Item }) {
   const m = messages.find((message) => message.id === item.id);
   if (!m) return null;
   const { outreach } = await loadSettings(lead.campaign_id);
+  if (m.channel === "phone") {
+    return (
+      <div className={css.card} key={item.id}>
+        <h3>{t("Step {n}: {channel}", { n: m.step, channel: channelName(t, m.channel) })}</h3>
+        {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
+        <p className={css.text}>{m.body}</p>
+        <EditMessage id={m.id} subject={null} body={m.body} />
+      </div>
+    );
+  }
   return (
     <div className={css.card} key={item.id}>
-      <h3>{t("Step {n}: {channel}", { n: m.step, channel: channel(t, m.channel) })}</h3>
+      <h3>{t("Step {n}: {channel}", { n: m.step, channel: channelName(t, m.channel) })}</h3>
       {item.state === "changes" && m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
       <SendMessage leadId={item.lead_id} contact={names.message} company={item.company_name} mailbox={mailbox()} live={sendsToCompanies()} sender={outreach.linkedin.sender} addresses={addresses}
         message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }}>

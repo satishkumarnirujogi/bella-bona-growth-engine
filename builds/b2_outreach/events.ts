@@ -1,6 +1,6 @@
 import "server-only";
 import { blocked } from "@/shared/do-not-contact";
-import { position, sql } from "./context";
+import { position, sql, type Step } from "./context";
 
 type Event = { id: string; type: string; lead_id: string; data: Record<string, unknown> };
 
@@ -40,11 +40,16 @@ async function approvalDecided(approvalId: string) {
   await db`update core.lead set next_step = ${next} where id = ${state.lead_id} and stage = 'drafted'`;
 }
 
-/** The top leads that have no sequence yet. */
-export async function leadsToDraft(campaignId: string, topN: number): Promise<string[]> {
+/** The top leads that have no sequence yet. With "steps", instead every lead whose sequence lacks one of these steps. */
+export async function leadsToDraft(campaignId: string, topN: number, steps?: Step[]): Promise<string[]> {
+  const wanted = steps?.map((s, i) => `${i + 1}:${s.channel}`) ?? [];
   const rows = await sql()<{ lead_id: string }[]>`
     select v.lead_id from (select v.*, ${position()} as place from core.v_lead v where v.campaign_id = ${campaignId}) v
-     where v.score is not null and v.place <= ${topN} and v.company_id not in (select company_id from ${blocked(sql())} b)
-       and not exists (select 1 from b2_outreach.sequence s where s.lead_id = v.lead_id) order by v.place`;
+     where v.company_id not in (select company_id from ${blocked(sql())} b)
+       and case when ${steps !== undefined}
+             then exists (select 1 from b2_outreach.sequence s where s.lead_id = v.lead_id and exists (select 1 from unnest(${wanted}::text[]) w(step)
+                    where not exists (select 1 from b2_outreach.message m where m.sequence_id = s.id and m.step || ':' || m.channel = w.step)))
+             else v.score is not null and v.place <= ${topN} and not exists (select 1 from b2_outreach.sequence s where s.lead_id = v.lead_id) end
+     order by v.place`;
   return rows.map((r) => r.lead_id);
 }
