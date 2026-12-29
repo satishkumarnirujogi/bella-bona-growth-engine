@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { calculate, maxSubsidy, taxFreeSubsidy, type Rule } from "@/builds/b4_inbound/calc";
 import { euro, LUNCH_NOW, number, percent, texts, type FieldError, type Lang } from "@/builds/b4_inbound/texts";
 import { submitForm } from "./actions";
@@ -24,6 +24,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
   const [callRequested, setCallRequested] = useState(false);
   const [pending, startTransition] = useTransition();
   const requestId = useRef<string>(undefined);
+  const formSection = useRef<HTMLElement>(null);
 
   const free = taxFreeSubsidy(price, rule);
   const max = maxSubsidy(price, rule);
@@ -35,6 +36,12 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
     { key: "free", label: t.companyFree, value: r.subsidy - r.taxable, info: t.info.free(rule) },
     { key: "taxed", label: t.companyTaxed, value: r.taxable, info: t.info.taxed(rule) },
   ];
+
+  function goToForm() {
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    formSection.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth" });
+    formSection.current?.querySelector<HTMLInputElement>("input[name=name]")?.focus({ preventScroll: true });
+  }
 
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -64,9 +71,11 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
     <>
       <div className={styles.calculator}>
         <div className={styles.inputs}>
-          <Field label={t.headcount}>
-            <input type="number" inputMode="numeric" min={1} max={100000} value={headcount} onChange={(e) => setHeadcount(e.target.value)} />
-          </Field>
+          <div className={styles.slider}>
+            <label htmlFor="team-size">{t.headcount}</label>
+            <input className={styles.exact} id="team-size" type="number" inputMode="numeric" min={1} max={100000} value={headcount} onChange={(e) => setHeadcount(e.target.value)} />
+            <input type="range" aria-label={t.headcount} min={10} max={1000} step={10} value={inputs.headcount} onChange={(e) => setHeadcount(e.target.value)} />
+          </div>
           <fieldset className={styles.days}>
             <legend>{t.days}</legend>
             {[1, 2, 3, 4, 5].map((n) => (
@@ -79,6 +88,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
           <Slider label={t.participation} value={participation} shown={percent(lang, participation / 100)} min={5} max={100} step={5} onChange={setParticipation} />
           <Slider label={t.price} value={price} shown={money(price)} min={5} max={16} step={0.1} onChange={setPrice}
             note={t.priceNote(money(prices.min), money(prices.max))} />
+          <p className={styles.live} aria-hidden="true"><strong><Moving value={r.monthlyTotal} show={(v) => money(v, 0)} /></strong> {t.perMonth}</p>
         </div>
 
         <section className={styles.result} aria-label={t.perMonth}>
@@ -107,14 +117,23 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
             {r.taxable === 0 ? t.noTax(money(rule.lunchValue)) : t.someTax(money(r.taxable), money(r.taxPerMeal))}
           </p>
 
-          <p className={styles.total}><strong>{money(r.monthlyTotal, 0)}</strong> {t.perMonth}</p>
+          <p className={styles.total}><strong><Moving value={r.monthlyTotal} show={(v) => money(v, 0)} /></strong> {t.perMonth}</p>
           <dl className={styles.figures}>
             <div><dd>{money(r.yearlyTotal, 0)}</dd><dt>{t.perYear}</dt></div>
             <div><dd>{money(r.monthlyTax, 0)}</dd><dt><Info text={t.info.tax}>{t.ofWhichTax}</Info></dt></div>
             <div><dd>{number(lang, r.mealsPerMonth)}</dd><dt>{t.meals}</dt></div>
             <div><dd>{money(r.yearlyPerPerson, 0)}</dd><dt>{t.perPerson}</dt></div>
           </dl>
-          <p>{t.raise(money(r.yearlyRaise, 0))}</p>
+          <div className={styles.saving}>
+            <strong><Moving value={r.yearlyRaise - r.yearlyTotal} show={(v) => money(v, 0)} /></strong>
+            <Info text={t.info.saving(rule, money(r.yearlyRaise, 0), money(r.yearlyTotal, 0))}>{t.saving}</Info>
+          </div>
+          {!doneId && (
+            <div className={styles.handOff}>
+              <p><b>{t.handOff}</b> {t.handOffNote}</p>
+              <button type="button" className={styles.primary} onClick={goToForm}>{t.handOffButton}</button>
+            </div>
+          )}
         </section>
       </div>
 
@@ -124,7 +143,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
         <p>{rule.sources.map((s) => <a key={s.url} href={s.url} target="_blank" rel="noreferrer">{s.label}</a>)}</p>
       </details>
 
-      <section className={styles.formSection} aria-labelledby="form-title">
+      <section ref={formSection} className={styles.formSection} aria-labelledby="form-title">
         {doneId ? (
           <div role="status">
             <h2 id="form-title">{t.doneTitle}</h2>
@@ -176,6 +195,25 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <label className={styles.field}><span>{label}{hint && <small> {hint}</small>}</span>{children}</label>;
+}
+
+/** A number that runs to its new value instead of jumping, unless the visitor asked for less motion. */
+function Moving({ value, show }: { value: number; show: (value: number) => string }) {
+  const [shown, setShown] = useState(value);
+  const current = useRef(value);
+  useEffect(() => {
+    const from = current.current;
+    const time = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const part = time ? Math.min(1, Math.max(0, now - start) / time) : 1;
+      current.current = from + (value - from) * (1 - (1 - part) ** 3);
+      setShown(current.current);
+      if (part < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return show(shown);
 }
 
 /** A label that opens a short explanation. The shared name keeps only one open at a time. */
