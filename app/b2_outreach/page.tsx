@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getT } from "@/app/language/server";
 import { loadSettings, position, sql } from "@/builds/b2_outreach/context";
+import { leadsToDraft } from "@/builds/b2_outreach/events";
 import { listCallRequests } from "@/builds/b2_outreach/requests";
 import { CALLBACK, googleAccount, PROBLEMS, type Problem } from "@/builds/b2_outreach/google";
 import { mailbox as ownMailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
@@ -45,6 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const { linkedin } = settings.outreach;
   const show = (date: Date) => t.date(date, { ...WHEN, timeZone: settings.timeZone });
   const top = rows.filter((r) => r.score !== null && r.rank <= campaign.top_n);
+  const unplanned = settings.outreach.steps.some((s) => s.channel === "phone") ? (await leadsToDraft(campaign.id, campaign.top_n, settings.outreach.steps)).length : 0;
   const missing = top.filter((r) => r.messages === 0 && !r.blocked).length;
 
   return (
@@ -80,6 +82,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             <p>{t("Copy each text and paste it on LinkedIn, because LinkedIn does not let apps write to people.")} <Link href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
             <p><Link href={`/b2_outreach/linkedin?campaign=${campaign.key}`}>{t("Connection notes")}</Link></p>
           </article>
+          <article className={css.card}>
+            <h3>{t("AI calls")} <span className={css.approved}>{t("practice calls")}</span></h3>
+            <p>{t("The agent calls in the browser, and you play the prospect. A phone service can be connected here later.")}</p>
+            <p><Link href="/messages?view=calls">{t("Calls")}</Link></p>
+          </article>
         </div>
       </section>
       {requests.length > 0 && (
@@ -106,6 +113,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
         <>
           <div className={css.bar}>
             <DraftAll campaignId={campaign.id} missing={missing} topN={campaign.top_n} />
+            {unplanned > 0 && <DraftAll campaignId={campaign.id} missing={unplanned} topN={campaign.top_n} addSteps />}
             <Link href="/messages">{t("Approve drafts")}</Link>
             <Link href="/b0_console/settings">{t("Settings")}</Link>
             <a href={`/b2_outreach/export?campaign=${campaign.key}`}>{t("Download sequences")}</a>

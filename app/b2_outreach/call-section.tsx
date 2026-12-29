@@ -1,6 +1,6 @@
 import { getT } from "@/app/language/server";
 import { loadBookings } from "@/builds/b2_outreach/booking";
-import type { Line } from "@/builds/b2_outreach/call";
+import { loadPlan, type Line } from "@/builds/b2_outreach/call";
 import { listPersonas, loadLead, loadSettings, pickPersona, sql } from "@/builds/b2_outreach/context";
 import { googleAccount } from "@/builds/b2_outreach/google";
 import { voicesFor } from "@/builds/b2_outreach/providers";
@@ -18,8 +18,8 @@ type CallRow = {
 export async function CallSection({ leadId, requested }: { leadId: string; requested?: string }) {
   const [t, { lead, contact }] = await Promise.all([getT(), loadLead(leadId, requested ? "consented" : null)]);
   const db = sql();
-  const [settings, personas, [sequence], bookings, account, calls] = await Promise.all([
-    loadSettings(lead.campaign_id), listPersonas(), db<{ persona: string }[]>`select persona from b2_outreach.sequence where lead_id = ${leadId}`, loadBookings(leadId), googleAccount(),
+  const [settings, personas, [sequence], bookings, account, plan, calls] = await Promise.all([
+    loadSettings(lead.campaign_id), listPersonas(), db<{ persona: string }[]>`select persona from b2_outreach.sequence where lead_id = ${leadId}`, loadBookings(leadId), googleAccount(), requested ? null : loadPlan(leadId),
     db<CallRow[]>`select c.id, c.outcome, c.summary, c.booked_for, c.started_at, c.calendar, c.recording_path, c.transcript, c.objections, coalesce(r.cost_usd, 0)::float as cost_usd
       from b2_outreach.call c left join core.run r on r.id = c.run_id
       where c.lead_id = ${leadId} and c.ended_at is not null and jsonb_array_length(c.transcript) > 0 order by c.started_at desc`,
@@ -40,6 +40,13 @@ export async function CallSection({ leadId, requested }: { leadId: string; reque
       <p>{t("You play the prospect.")} {contact?.consented_channels.includes("phone")
         ? t("This person agreed to phone calls, but calls here are always simulated.")
         : t("A real call would not be allowed: this person has not agreed to phone calls (UWG §7).")}</p>
+      {plan && !plan.done && (
+        <details className={css.card} open={plan.approved}>
+          <summary>{t("Plan for this call")} <span className={plan.approved ? css.approved : css.pending}>{plan.approved ? t.stored("approved") : t("not approved yet")}</span></summary>
+          <p className={css.body}>{(t.lang === "en" && plan.english) || plan.body}</p>
+          <p><small>{plan.approved ? t("The agent follows this plan. The call can be in another language than the plan.") : t("The agent does not use this plan until somebody approves it.")}</small></p>
+        </details>
+      )}
       <CallPanel leadId={leadId} persona={persona.key} personas={personas}
         languages={settings.outreach.call_languages.map((key) => ({ key, voices: voicesFor(settings.providers, key, settings.outreach.call.native_voice) }))}
         request={requested ? { language: /^[a-z]{2}$/.test(requested) ? requested : undefined } : null}

@@ -12,9 +12,9 @@ You own the `b2_outreach` schema, `builds/b2_outreach/` and `app/b2_outreach/`. 
 
 | Setting | Keys | Default |
 | --- | --- | --- |
-| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar`, `call`, `linkedin` (all edited at `/b0_console/settings`) | 10, 3, email / LinkedIn / email / LinkedIn, campaign language and English, see `slots.ts` and `context.ts` |
+| `outreach` | `top_n`, `min_steps`, `steps` (`[{"channel":"email","wait_days":0}]`), `call_languages`, `calendar`, `call`, `linkedin` (all edited at `/b0_console/settings`) | 10, 3, email / LinkedIn / email / LinkedIn / phone, campaign language and English, see `slots.ts` and `context.ts` |
 | `brand` | `product` (list of product facts), next to the shared keys | Facts from the case study |
-| `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}` | See `providers.ts` |
+| `providers` | `text`, `speech`, `transcription`, each `{"adapter":"openrouter","model":"...","voice":"..."}`; `call` (`{"adapter":"browser"}`) | See `providers.ts` |
 
 A draft is written for the person we found (greeted by name), a persona, or any typed role, and may follow a brief (`sequence.role`, `sequence.brief`). The brief never counts as a source of facts.
 
@@ -26,7 +26,16 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 
 - Sending: `/messages?view=ready` lists approved messages (`overview.ts`; `/b2_outreach/send` redirects there), and `sendEmail` (`mail.ts`) sends one through the mailbox in `SMTP_USER`. During the case study it always delivers to that same mailbox and names the chosen address in the subject. Only the environment variable `OUTREACH_SENDS_TO_COMPANIES=yes` changes that, and then only for addresses with a recorded consent to emails. Leave it unset: `SPEC.md` rule 6 has to be changed by the project owner first. Microsoft 365 needs its own adapter with OAuth in `deliver`. LinkedIn is copy and paste, because its messaging API is for approved partners only and rules out automated messages.
 - The call: it runs in the browser with a person playing the prospect. No phone line is attached. The voices and the languages they speak are listed in `VOICES` (`providers.ts`); a `speech` setting replaces that list.
-- Call requests: `/b2_outreach` lists people who left a number and agreed to an AI call in the lunch calculator. Starting one checks that consent again and opens the browser call. A phone provider would go behind `startCall`, where the consent check already stands.
+- Call requests: `/b2_outreach` lists people who left a number and agreed to an AI call in the lunch calculator. Starting one checks that consent again and opens the browser call. 
+- The call step: a sequence step with the channel `phone` holds a plan for the AI caller instead of a text to send. It is a `b2_outreach.message` and is approved, edited and rejected like one. The agent follows only an approved plan (`call.plan` keeps the text it used), and a call that led to a conversation marks the step as done. A call somebody asked for has no plan, because it has its own reason. `draftSequence(leadId, {}, true)` adds the steps that an older sequence lacks and leaves its other texts and approvals alone.
+
+## Connecting a phone service later
+
+Recommended on 2026-12-29: Retell AI (paid per minute, no monthly fee, data processed in the US), or fonio if the data has to stay in the EU. Nothing is connected.
+
+1. Change `SPEC.md` rule 6 with the project owner. Advertising calls by a machine need express consent, also between businesses (UWG §7), so `startCall` must refuse a person without a recorded consent to `phone`.
+2. Add a `CallProvider` with `dial` in `providers.ts` and choose it with `providers.call.adapter`. `callPrompt()` gives it the same rules, facts and plan as the browser call.
+3. Its webhook checks the signature, saves the transcript in `b2_outreach.call` and calls `finishCall()`, which fills in the CRM, the task and the appointment.
 
 ## LinkedIn
 

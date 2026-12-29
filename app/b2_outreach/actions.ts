@@ -31,10 +31,10 @@ export async function syncEvents(): Promise<number> {
   return handleEvents();
 }
 
-export async function listLeadsToDraft(campaignId: string): Promise<string[]> {
+export async function listLeadsToDraft(campaignId: string, missingSteps: boolean): Promise<string[]> {
   await requireStaff();
   const { outreach } = await loadSettings(campaignId);
-  return leadsToDraft(campaignId, outreach.top_n);
+  return leadsToDraft(campaignId, outreach.top_n, missingSteps ? outreach.steps : undefined);
 }
 
 export async function draft(leadId: string, options: DraftOptions): Promise<Result> {

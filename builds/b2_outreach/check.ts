@@ -12,11 +12,12 @@ export const numbersIn = (text: string) =>
 /** Hard rules that do not depend on the model behaving. Returns what is wrong, in words the model can act on. */
 export function checkMessages(
   messages: DraftMessage[],
-  known: { steps: Step[]; items: Grounding[]; brand: object; hasContact: boolean; companyName: string },
+  known: { steps: (Step & { step?: number })[]; items: Grounding[]; brand: object; hasContact: boolean; companyName: string },
 ): string[] {
   const problems: string[] = [];
-  if (messages.length !== known.steps.length || known.steps.some((_, i) => messages.filter((m) => m.step === i + 1).length !== 1)) {
-    return [`Return exactly one message for each of the ${known.steps.length} steps`];
+  const channels = new Map(known.steps.map((s, i) => [s.step ?? i + 1, s.channel]));
+  if (messages.length !== channels.size || [...channels.keys()].some((step) => messages.filter((m) => m.step === step).length !== 1)) {
+    return [`Return exactly one message for each of these steps: ${[...channels.keys()].join(", ")}`];
   }
   const allowedNumbers = new Set([
     15,
@@ -27,7 +28,7 @@ export function checkMessages(
   const refs = new Map(known.items.map((i) => [i.ref, i]));
   for (const message of messages) {
     const where = `Step ${message.step}`;
-    const channel = known.steps[message.step - 1].channel;
+    const channel = channels.get(message.step);
     const text = `${message.subject ?? ""}\n${message.body}`;
     for (const n of numbersIn(text)) if (!allowedNumbers.has(n)) problems.push(`${where}: the number ${n} is not in the facts`);
     for (const ref of message.facts_used) if (!refs.has(ref)) problems.push(`${where}: "${ref}" is not a known fact`);
@@ -40,6 +41,11 @@ export function checkMessages(
     if (channel === "email" && !message.subject) problems.push(`${where}: the subject is missing`);
     if (channel === "linkedin" && message.subject) problems.push(`${where}: LinkedIn messages have no subject`);
     if (channel === "linkedin" && message.body.length > 300) problems.push(`${where}: ${message.body.length} characters, LinkedIn allows 300`);
+    if (channel === "phone") {
+      if (message.subject) problems.push(`${where}: a call plan has no subject`);
+      if (tokens.length) problems.push(`${where}: a call plan names no person, so do not use {{name}}`);
+      if (message.body.length > 1600) problems.push(`${where}: ${message.body.length} characters, a call plan may have 1600`);
+    }
   }
   if (!messages.some((m) => m.facts_used.length)) problems.push("No message uses anything we know about the company");
   return problems;

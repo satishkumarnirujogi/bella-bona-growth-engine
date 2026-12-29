@@ -6,6 +6,7 @@ import { loadMessages } from "@/builds/b2_outreach/sequence";
 import { blocked } from "@/shared/do-not-contact";
 import { addressesFor, mailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
 import { CallSection } from "../../call-section";
+import { channelName } from "../../channel";
 import { CompanyLink } from "../../company-link";
 import { DraftOne, EditMessage, PreviewMessage, SendButton, SyncEvents } from "../../controls";
 import css from "../../outreach.module.css";
@@ -34,6 +35,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const [block] = await db`select 1 from ${blocked(db)} b where company_id = ${lead.company_id}`;
   const persona = await pickPersona(sequence?.persona, contact);
   const reader = sequence?.reader ?? null; // the person the drafts greet, if any
+  const texts = messages.filter((m) => m.channel !== "phone"); // the call step is not sent
   const known = grounding(lead);
   const show = (date: Date) => t.date(date, { timeZone: settings.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
@@ -68,7 +70,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             role: sequence?.role ?? "", brief: sequence?.brief ?? "" }} />
         {messages.map((m) => (
           <article key={m.id} className={css.card}>
-            <h3>{t("Step {n}: {channel}", { n: m.step, channel: t.stored(m.channel === "linkedin" ? "LinkedIn" : "Email") })}{m.wait_days > 0 && `, ${t("{n} days later", { n: m.wait_days })}`}
+            <h3>{t("Step {n}: {channel}", { n: m.step, channel: channelName(t, m.channel) })}{m.wait_days > 0 && `, ${t("{n} days later", { n: m.wait_days })}`}
               <span className={css[m.status]}>{t.stored(m.status)}</span></h3>
             {m.facts_used.length > 0 && <small className={css.sources}>{t("Based on:")} {m.facts_used.map((ref, i) => {
               const fact = known.find((k) => k.ref === ref);
@@ -86,12 +88,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
             <div className={css.bar}>
               <EditMessage id={m.id} subject={m.subject} body={m.body} />
-              <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={mailbox()} live={sendsToCompanies()} addresses={addresses} sender={settings.outreach.linkedin.sender}
-                message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }} />
+              {m.channel === "phone" ? <a href="#call">{t("Go to the call")}</a> : <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={mailbox()} live={sendsToCompanies()} addresses={addresses} sender={settings.outreach.linkedin.sender}
+                message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }} />}
             </div>
           </article>
         ))}
-        {messages.length > 0 && <SendButton leadId={id} ready={messages.every((m) => m.status === "approved")} sent={messages.every((m) => m.simulated_sent_at)} />}
+        {texts.length > 0 && <SendButton leadId={id} ready={texts.every((m) => m.status === "approved")} sent={texts.every((m) => m.simulated_sent_at)} />}
       </section>
 
       <section>

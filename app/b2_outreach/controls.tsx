@@ -17,7 +17,8 @@ export function SyncEvents() {
   return null;
 }
 
-export function DraftAll({ campaignId, missing, topN }: { campaignId: string; missing: number; topN: number }) {
+/** Writes drafts for the top companies. With "addSteps" it adds the steps that existing sequences lack, such as the AI call. */
+export function DraftAll({ campaignId, missing, topN, addSteps = false }: { campaignId: string; missing: number; topN: number; addSteps?: boolean }) {
   const t = useT();
   const router = useRouter();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -28,12 +29,12 @@ export function DraftAll({ campaignId, missing, topN }: { campaignId: string; mi
     setProgress({ done: 0, total: missing });
     try {
       await syncEvents();
-      const leads = await listLeadsToDraft(campaignId);
+      const leads = await listLeadsToDraft(campaignId, addSteps);
       setProgress({ done: 0, total: leads.length });
       // One request per lead keeps each within the hosting time limit. Three run side by side.
       const worker = async () => {
         for (let lead = leads.shift(); lead; lead = leads.shift()) {
-          const response = await fetch(`/b2_outreach/draft/${lead}`, { method: "POST" });
+          const response = await fetch(`/b2_outreach/draft/${lead}${addSteps ? "?missing=1" : ""}`, { method: "POST" });
           const { error } = response.ok ? {} : await response.json().catch(() => ({ error: `Error ${response.status}` }));
           if (error) setErrors((all) => [...all, error]);
           setProgress((p) => p && { ...p, done: p.done + 1 });
@@ -47,11 +48,11 @@ export function DraftAll({ campaignId, missing, topN }: { campaignId: string; mi
     router.refresh();
   }
 
-  if (missing === 0 && !progress && !errors.length) return <span>{t("All top {n} have drafts", { n: topN })}</span>;
+  if (missing === 0 && !progress && !errors.length) return addSteps ? null : <span>{t("All top {n} have drafts", { n: topN })}</span>;
   return (
     <>
-      <button className={css.primary} onClick={run} disabled={progress !== null}>
-        {progress ? t("Written {done} of {total}…", progress) : t("Write drafts for the top {n}", { n: topN })}
+      <button className={addSteps ? undefined : css.primary} onClick={run} disabled={progress !== null}>
+        {progress ? t("Written {done} of {total}…", progress) : addSteps ? t("Plan the AI call for {n} companies", { n: missing }) : t("Write drafts for the top {n}", { n: topN })}
       </button>
       {errors.map((e, i) => <p key={i} role="alert" className={css.error}>{t.stored(e)}</p>)}
     </>
@@ -228,7 +229,7 @@ export function EditMessage({ id, subject, body }: { id: string; subject: string
     }}>
       {subject !== null && <label>{t("Subject")} <input name="subject" defaultValue={subject} required /></label>}
       <label>{t("Text")} <textarea name="body" defaultValue={body} rows={9} required /></label>
-      <p>{t("Saving cancels the approval of this message. Keep {token} where the name belongs.", { token: "{{name}}" })}</p>
+      <p>{body.includes("{{name}}") ? t("Saving cancels the approval of this message. Keep {token} where the name belongs.", { token: "{{name}}" }) : t("Saving cancels the approval of this text.")}</p>
       <div className={css.bar}>
         <button disabled={busy}>{t("Save")}</button>
         <button type="button" className={css.quiet} onClick={() => setOpen(false)}>{t("Cancel")}</button>
