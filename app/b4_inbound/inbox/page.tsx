@@ -73,7 +73,7 @@ export default async function Page() {
                       : row.is_test ? <div className={styles.small}>{t("Test: the company is not looked up")}</div>
                       : row.match && <form action={checkCompanies} className={styles.small}>{t("Company not looked up yet")} <button>{t("Look up now")}</button></form>}
                   </td>
-                  <td>{t("{n} on site", { n: t.number(row.inputs.headcount) })}<br />{t("{amount} per dish", { amount: euro(t.lang, row.result.chosen.subsidy) })}<br />{t("{amount} a month", { amount: euro(t.lang, row.result.chosen.monthlyTotal, 0) })}<br /><a href={`/b4_inbound/memo/${row.id}`}>{t("Proposal")}</a></td>
+                  <td>{t("{n} on site", { n: t.number(row.inputs.headcount) })}<br />{t("{amount} per dish", { amount: euro(t.lang, row.result.chosen.subsidy) })}<br />{t("{amount} a month", { amount: euro(t.lang, row.result.chosen.monthlyTotal, 0) })}<br /><a className="button small" href={`/b4_inbound/memo/${row.id}`}>{t("Proposal")}</a></td>
                   <td><b>{t.stored(row.stage)}</b><br />{t.stored(row.next_step)}{row.next_step_at && <><br />{t("Due {time}", { time: time(row.next_step_at) })}</>}<br />{t("Agreed to: {list}", { list: row.channels.map(t.stored).join(", ") || t("no further contact") })}</td>
                   <td>
                     {row.events.map((e) => <div key={e.summary}>{t.stored(e.summary)}</div>)}
@@ -81,7 +81,7 @@ export default async function Page() {
                       <div>
                         {row.summary && <p>{t.stored(row.summary)}</p>}
                         {row.call.objections.length > 0 && <p>{t("Concerns: {list}", { list: [...new Set(row.call.objections)].map(t.stored).join(", ") })}</p>}
-                        <Link href={`/b2_outreach/lead/${row.lead_id}#call`}>{t("Transcript")}</Link>
+                        <Link className="button small" href={`/b2_outreach/lead/${row.lead_id}#call`}>{t("Transcript")}</Link>
                       </div>
                     )}
                     <div>{t("Email: {status}", { status: t(EMAIL[row.email_status]) })}</div>
