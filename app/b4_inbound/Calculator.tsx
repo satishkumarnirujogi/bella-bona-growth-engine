@@ -31,9 +31,9 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
   const r = calculate(inputs, rule);
   const money = (value: number, digits?: number) => euro(lang, value, digits);
   const parts = [
-    { key: "team", label: t.teamPays, value: r.employeePays },
-    { key: "free", label: t.companyFree, value: r.subsidy - r.taxable },
-    { key: "taxed", label: t.companyTaxed, value: r.taxable },
+    { key: "team", label: t.teamPays, value: r.employeePays, info: "" },
+    { key: "free", label: t.companyFree, value: r.subsidy - r.taxable, info: t.info.free(rule) },
+    { key: "taxed", label: t.companyTaxed, value: r.taxable, info: t.info.taxed(rule) },
   ];
 
   function send(event: FormEvent<HTMLFormElement>) {
@@ -98,7 +98,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
           <dl className={styles.legend}>
             {parts.map((p) => (
               <div key={p.key}>
-                <dt><i data-part={p.key} />{p.label}</dt>
+                <dt><Info text={p.info}><i data-part={p.key} />{p.label}</Info></dt>
                 <dd>{money(p.value)}</dd>
               </div>
             ))}
@@ -110,7 +110,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
           <p className={styles.total}><strong>{money(r.monthlyTotal, 0)}</strong> {t.perMonth}</p>
           <dl className={styles.figures}>
             <div><dd>{money(r.yearlyTotal, 0)}</dd><dt>{t.perYear}</dt></div>
-            <div><dd>{money(r.monthlyTax, 0)}</dd><dt>{t.ofWhichTax}</dt></div>
+            <div><dd>{money(r.monthlyTax, 0)}</dd><dt><Info text={t.info.tax}>{t.ofWhichTax}</Info></dt></div>
             <div><dd>{number(lang, r.mealsPerMonth)}</dd><dt>{t.meals}</dt></div>
             <div><dd>{money(r.yearlyPerPerson, 0)}</dd><dt>{t.perPerson}</dt></div>
           </dl>
@@ -176,6 +176,17 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <label className={styles.field}><span>{label}{hint && <small> {hint}</small>}</span>{children}</label>;
+}
+
+/** A label that opens a short explanation. The shared name keeps only one open at a time. */
+function Info({ text, children }: { text: string; children: ReactNode }) {
+  if (!text) return children;
+  return (
+    <details className={styles.info} name="info">
+      <summary>{children}<b aria-hidden="true">i</b></summary>
+      <p>{text}</p>
+    </details>
+  );
 }
 
 function Slider(p: {

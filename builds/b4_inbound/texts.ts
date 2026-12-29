@@ -40,6 +40,11 @@ const de = {
   raise: (raise: string) => `Eine Gehaltserhöhung mit demselben Nettoeffekt würde rund ${raise} im Jahr kosten.`,
   noTax: (value: string) => `Keine Steuer: Das Team zahlt mindestens den amtlichen Wert von ${value} selbst.`,
   someTax: (taxable: string, tax: string) => `${taxable} pro Gericht werden pauschal versteuert. Das kostet euch ${tax} pro Gericht.`,
+  info: {
+    free: (r: Rule) => `Der Teil eures Zuschusses, auf den niemand Steuern zahlt, weder Betrieb noch Team. Steuerfrei bleibt der Zuschuss, soweit das Gericht mehr kostet als der amtliche Wert von ${euro("de", r.lunchValue)}.`,
+    taxed: (r: Rule) => `Zahlt das Team weniger als den amtlichen Wert von ${euro("de", r.lunchValue)} selbst, ist die Differenz steuerpflichtig. Der Betrieb übernimmt die Steuer pauschal: ${percent("de", r.flatTax)}, plus ${percent("de", r.solidarity)} Solidaritätszuschlag auf diese Steuer. Das Team zahlt darauf keine Steuer.`,
+    tax: "Die Steuer, die der Betrieb für den pauschal versteuerten Teil ans Finanzamt zahlt. Sie ist im Monatsbetrag oben schon enthalten.",
+  },
   assumptions: "So rechnen wir",
   assumptionList: (r: Rule) => [
     `Amtlicher Wert eines Mittagessens ${r.year}: ${euro("de", r.lunchValue)}. Der Zuschuss darf ${euro("de", r.topUp)} darüber liegen, also höchstens ${euro("de", r.lunchValue + r.topUp)}.`,
@@ -144,6 +149,11 @@ const en: typeof de = {
   raise: (raise) => `A pay rise with the same net effect would cost about ${raise} a year.`,
   noTax: (value) => `No tax: the team pays at least the official value of ${value} themselves.`,
   someTax: (taxable, tax) => `${taxable} per dish is taxed at a flat rate. That costs you ${tax} per dish.`,
+  info: {
+    free: (r) => `The part of your subsidy that nobody pays tax on, neither the company nor the team. The subsidy is tax-free as far as the dish costs more than the official value of ${euro("en", r.lunchValue)}.`,
+    taxed: (r) => `If the team pays less than the official value of ${euro("en", r.lunchValue)} themselves, the difference is taxable. The company covers that tax at a flat rate: ${percent("en", r.flatTax)}, plus a ${percent("en", r.solidarity)} solidarity surcharge on that tax. The team pays no tax on it.`,
+    tax: "The tax the company pays to the tax office for the flat-taxed part. It is already included in the monthly total above.",
+  },
   assumptions: "How we calculate",
   assumptionList: (r) => [
     `Official value of a lunch in ${r.year}: ${euro("en", r.lunchValue)}. The subsidy may be ${euro("en", r.topUp)} higher, so ${euro("en", r.lunchValue + r.topUp)} at most.`,

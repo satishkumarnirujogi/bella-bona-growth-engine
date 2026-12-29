@@ -52,8 +52,17 @@
 .site [data-part="free"] { background: var(--free); }
 .site [data-part="taxed"] { background: var(--taxed); }
 .legend { display: grid; gap: 0.2rem; margin-top: 0.75rem !important; }
-.legend div { display: flex; justify-content: space-between; gap: 1rem; }
+.legend div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .legend i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 0.2rem; margin-right: 0.5rem; }
+
+.info summary { cursor: pointer; list-style: none; padding: 0.15rem 0; }
+.info summary::-webkit-details-marker { display: none; }
+.info summary b {
+  display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; margin-left: 0.4rem; border: 1.5px solid currentColor;
+  border-radius: 50%; font-size: 0.8rem; line-height: 1; color: var(--soft);
+}
+.info summary:hover b, .info[open] summary b { background: var(--ink); border-color: var(--ink); color: #fff; }
+.info p { margin: 0.25rem 0 0.6rem; max-width: 32rem; font-size: 0.9rem; line-height: 1.45; color: var(--soft); }
 
 .verdict { min-height: 3em; margin: 0.75rem 0 1.25rem; }
 .total { border-top: 1px solid var(--line); padding-top: 1.25rem; margin: 0; }
