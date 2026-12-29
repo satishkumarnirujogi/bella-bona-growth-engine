@@ -151,7 +151,7 @@ export function CallPanel(props: {
         </form>
       )}
       {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
-      {download && <p><a href={download.url} download={download.name}>{t("Download the recording")}</a></p>}
+      {download && <p><a className="button" href={download.url} download={download.name}>{t("Download the recording")}</a></p>}
     </div>
   );
 }

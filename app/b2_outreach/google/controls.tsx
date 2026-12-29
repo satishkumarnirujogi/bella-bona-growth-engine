@@ -17,13 +17,13 @@ export function GoogleCalendar({ ready, connected, callback, account, problem }:
       {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}
     </>
   );
-  const open = (href: string) => <a href={href} target="_blank" rel="noreferrer">{t("Open")}</a>;
+  const open = (href: string) => <a className="button small" href={href} target="_blank" rel="noreferrer">{t("Open")}</a>;
   return (
     <>
       {ready && <p><a className="button primary" href="/b2_outreach/google/connect">{t("Connect Google account")}</a></p>}
       {problem && <p role="alert" className={css.error}>{t.stored(problem)}</p>}
       <details open={!ready || undefined}>
-        <summary>{ready ? t("Change the Google setup") : t("Set up once, then connect with one click")}</summary>
+        <summary className="button small">{ready ? t("Change the Google setup") : t("Set up once, then connect with one click")}</summary>
         <ol>
           <li>{t("In Google Cloud, create a project and enable the Google Calendar API.")} {open("https://console.cloud.google.com/apis/library/calendar-json.googleapis.com")}</li>
           <li>{t("Set up the sign-in page: choose External, and add {account} as a test user.", { account: account ?? t("your Gmail address") })} {open("https://console.cloud.google.com/auth/audience")}</li>

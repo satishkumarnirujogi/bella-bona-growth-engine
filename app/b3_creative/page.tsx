@@ -64,7 +64,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
             <Link href={link({ batch: "" })} aria-current={!query.batch ? "true" : undefined}>{t("All batches")}</Link>
             {batches.map((b) => <Link key={b} href={link({ batch: b })} aria-current={query.batch === b ? "true" : undefined}>{b}</Link>)}
           </nav>}
-          {passed.length > 0 && <a href={`/b3_creative/csv?city=${campaign.key}`}>{t("Download upload list")}</a>}
+          {passed.length > 0 && <a className="button" href={`/b3_creative/csv?city=${campaign.key}`}>{t("Download upload list")}</a>}
         </div>
         {shown.length === 0 && <p>{t("No ads here yet.")}</p>}
         <LoadFolder campaignId={campaign.id} city={campaign.key} />

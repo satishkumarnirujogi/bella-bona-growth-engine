@@ -9,7 +9,7 @@ Taken from bellabona.com on 28 December 2026: the home page, the Command Center 
 | Font | Figtree everywhere. Headings are weight 500, never bold, with tight letter spacing (about -0.02em) | The same. Served from our own app, not from Google |
 | Sizes | Headline 60 px, section 48 px, card title 24 to 32 px, text 14 to 18 px | Smaller, because people work here: 36, 24, 18 and 16 px |
 | Layout | Wide, 1200 px, white and grey sections in turn. The Command Center has a cream menu on the left and white cards | The Command Center layout |
-| Buttons | Fully round. Green with white text, lime on dark green, white as second choice | Green for the one main action, white with a thin line for the rest |
+| Buttons | Fully round. Green with white text, lime on dark green, white as second choice | Green for the one main action, white with a thin green line for the rest, light grey for `quiet` |
 | Cards | White, 20 to 32 px corners, thin line or hardly any shadow | White, 20 px corners, thin line, no shadow |
 | Form fields | 12 px corners, 52 px high | 12 px corners, 40 px high, with a darker line so that the field is easy to see |
 | Tabs | Round grey bar, chosen tab in cream or lime | `segments`, chosen one in lime |
@@ -41,5 +41,16 @@ Plain `button`, `input`, `select`, `table`, `h1` to `h3` and links look right on
 .waiting { composes: tag wait from global; }   /* also: tag good, tag bad */
 .cities { composes: segments from global; }
 ```
+
+A link that goes to another page, opens another site or downloads something is a button, and so is a `summary` that opens a section. Use the global classes directly:
+
+```tsx
+<Link className="button" href="…">Approve drafts</Link>
+<a className="button small" href="…" target="_blank">Open</a>     {/* small: in tables and beside text; ↗ comes by itself */}
+<Link className="button small back" href="…">All companies</Link>  {/* ← comes by itself */}
+<div className="actions">…</div>                                   {/* a row of buttons */}
+```
+
+They are cream with green text and turn lime under the pointer. Names in lists, sources of facts and words inside a sentence stay plain links.
 
 One main action per area. The public calculator (`app/b4_inbound`) keeps its own look on purpose: it says that it is not an official Bella&Bona website, so it must not look like one.

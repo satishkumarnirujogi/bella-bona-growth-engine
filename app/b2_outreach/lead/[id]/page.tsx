@@ -41,11 +41,11 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   return (
     <main className={css.page}>
       <SyncEvents />
-      <p><Link href={`/b2_outreach?campaign=${lead.campaign_key}`}>{t("All companies")}</Link></p>
+      <p><Link className="button small back" href={`/b2_outreach?campaign=${lead.campaign_key}`}>{t("All companies")}</Link></p>
       <p className={css.notice}>{t("Simulation. Nothing on these pages can write to a company or call a real number.")}</p>
       <h1>{lead.company_name}</h1>
-      <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry && t.stored(lead.industry), lead.city].filter(Boolean).join(" · ")} · <CompanyLink page={lead.facts.linkedin_page?.value} name={lead.company_name} /></p>
-      {block && <p className={css.error} role="note">{t("Do not contact. New drafts, calls and sending are switched off for this company.")} <Link href={`/b0_console/companies/${id}`}>{t("See why")}</Link></p>}
+      <p>{[contact && `${contact.full_name}${contact.role_title ? `, ${contact.role_title}` : ""}`, lead.industry && t.stored(lead.industry), lead.city].filter(Boolean).join(" · ")} <CompanyLink page={lead.facts.linkedin_page?.value} name={lead.company_name} /></p>
+      {block && <p className={css.error} role="note">{t("Do not contact. New drafts, calls and sending are switched off for this company.")} <Link className="button small" href={`/b0_console/companies/${id}`}>{t("See why")}</Link></p>}
 
       <section className={css.crm} aria-label={t("CRM record")}>
         <dl>
@@ -63,7 +63,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <section>
         <h2>{t("Messages")}</h2>
         {contact && <p>{t("Person we found: {person}.", { person: [contact.full_name, contact.role_title].filter(Boolean).join(", ") })}
-          {contact.source_url && <> <a href={contact.source_url} target="_blank" rel="noreferrer">{t("Open source")}</a></>}</p>}
+          {contact.source_url && <> <a className="button small" href={contact.source_url} target="_blank" rel="noreferrer">{t("Open source")}</a></>}</p>}
         <DraftOne leadId={id} personas={personas} hasDraft={messages.length > 0}
           contact={contact && { name: contact.full_name, role: contact.role_title }}
           now={{ reader: sequence ? (sequence.reader && contact ? "contact" : sequence.role ? "other" : sequence.persona) : contact ? "contact" : persona.key,
@@ -88,7 +88,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
             <div className={css.bar}>
               <EditMessage id={m.id} subject={m.subject} body={m.body} />
-              {m.channel === "phone" ? <a href="#call">{t("Go to the call")}</a> : <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={mailbox()} live={sendsToCompanies()} addresses={addresses} sender={settings.outreach.linkedin.sender}
+              {m.channel === "phone" ? <a className="button" href="#call">{t("Go to the call")}</a> : <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={mailbox()} live={sendsToCompanies()} addresses={addresses} sender={settings.outreach.linkedin.sender}
                 message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }} />}
             </div>
           </article>

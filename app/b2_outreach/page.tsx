@@ -66,7 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             <h3>{t("Company email")} <span className={mailbox ? css.approved : css.pending}>{mailbox ? t("connected") : t("not connected")}</span></h3>
             <p>{mailbox ?? t("No mailbox is set up in Vercel.")}</p>
             {mailbox && <p>{sendsToCompanies() ? t("Emails go to companies whose contact has agreed to them.") : t("Trial mode: every email you send arrives in this mailbox.")}</p>}
-            <p><Link href="/messages?view=ready">{t("Approved messages")}</Link></p>
+            <p><Link className="button" href="/messages?view=ready">{t("Approved messages")}</Link></p>
           </article>
           <article className={css.card}>
             <h3>{t("Google Calendar")} <span className={google.connected ? css.approved : css.pending}>{google.connected ? t("connected") : t("not connected")}</span></h3>
@@ -78,14 +78,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           </article>
           <article className={css.card}>
             <h3>LinkedIn</h3>
-            <p>{linkedin.sender || t("No colleague is chosen yet.")}{linkedin.page_url && <> · <a href={linkedin.page_url} target="_blank" rel="noreferrer">{t("Company page")}</a></>}</p>
-            <p>{t("Copy each text and paste it on LinkedIn, because LinkedIn does not let apps write to people.")} <Link href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
-            <p><Link href={`/b2_outreach/linkedin?campaign=${campaign.key}`}>{t("Connection notes")}</Link></p>
+            <p>{linkedin.sender || t("No colleague is chosen yet.")}{linkedin.page_url && <> <a className="button small" href={linkedin.page_url} target="_blank" rel="noreferrer">{t("Company page")}</a></>}</p>
+            <p>{t("Copy each text and paste it on LinkedIn, because LinkedIn does not let apps write to people.")} <Link className="button small" href="/b0_console/settings#linkedin">{t("Settings")}</Link></p>
+            <p><Link className="button" href={`/b2_outreach/linkedin?campaign=${campaign.key}`}>{t("Connection notes")}</Link></p>
           </article>
           <article className={css.card}>
             <h3>{t("AI calls")} <span className={css.approved}>{t("practice calls")}</span></h3>
             <p>{t("The agent calls in the browser, and you play the prospect. A phone service can be connected here later.")}</p>
-            <p><Link href="/messages?view=calls">{t("Calls")}</Link></p>
+            <p><Link className="button" href="/messages?view=calls">{t("Calls")}</Link></p>
           </article>
         </div>
       </section>
@@ -101,7 +101,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                   <tr key={r.lead_id}>
                     <td>{r.company_name}</td><td>{r.contact_name}</td><td>{show(r.asked_at)}</td>
                     <td>{r.due_at <= new Date() ? <strong>{t("Due now")}</strong> : show(r.due_at)}</td>
-                    <td>{r.blocked ? <Link href={`/b0_console/companies/${r.lead_id}`}>{t("On the do-not-contact list")}</Link> : <Link href={`/messages?view=calls&id=${r.lead_id}&call=${r.language ?? "asked"}`}>{t("Start call")}</Link>}</td>
+                    <td>{r.blocked ? <Link className="button small" href={`/b0_console/companies/${r.lead_id}`}>{t("On the do-not-contact list")}</Link> : <Link className="button small" href={`/messages?view=calls&id=${r.lead_id}&call=${r.language ?? "asked"}`}>{t("Start call")}</Link>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -114,9 +114,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           <div className={css.bar}>
             <DraftAll campaignId={campaign.id} missing={missing} topN={campaign.top_n} />
             {unplanned > 0 && <DraftAll campaignId={campaign.id} missing={unplanned} topN={campaign.top_n} addSteps />}
-            <Link href="/messages">{t("Approve drafts")}</Link>
-            <Link href="/b0_console/settings">{t("Settings")}</Link>
-            <a href={`/b2_outreach/export?campaign=${campaign.key}`}>{t("Download sequences")}</a>
+            <Link className="button" href="/messages">{t("Approve drafts")}</Link>
+            <Link className="button" href="/b0_console/settings">{t("Settings")}</Link>
+            <a className="button" href={`/b2_outreach/export?campaign=${campaign.key}`}>{t("Download sequences")}</a>
           </div>
           <div className={css.scroll}>
             <table>

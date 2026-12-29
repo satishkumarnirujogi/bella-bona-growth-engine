@@ -60,7 +60,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <main className={styles.page}>
       <h1>{t("Companies in {city}", { city: campaign.city })}</h1>
-      <p><Link href="/b1_leads/connections">{t("Connections")}</Link></p>
+      <p><Link className="button" href="/b1_leads/connections">{t("Connections")}</Link></p>
       <nav className={styles.cities} aria-label={t("City")}>
         {campaigns.map((c) => (
           <Link key={c.key} href={`/b1_leads?campaign=${encodeURIComponent(c.key)}`} aria-current={c.id === campaign.id ? "page" : undefined}>{c.city}</Link>
@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       </nav>
       {!running && (
         <details className={styles.panel} open={batches.length === 0}>
-          <summary>{t("New batch")}</summary>
+          <summary className="button">{t("New batch")}</summary>
           <NewBatch key={campaign.key} campaign={campaign.key} city={campaign.city} cities={cityLabels} sources={sources} terms={terms} industries={icp.value.industries.length}
             perCompany={CREDITS_PER_COMPANY} credits={credits} waiting={waiting.length} onList={all.length} />
         </details>
@@ -79,7 +79,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
 
       {batches.length > 0 && (
         <details className={styles.panel} open>
-          <summary>{t("Batches ({n})", { n: batches.length })}</summary>
+          <summary className="button small">{t("Batches ({n})", { n: batches.length })}</summary>
           <div className={styles.scroll}>
             <table>
               <thead><tr><th>{t("Batch number")}</th><th>{t("Date")}</th><th>{t("Search")}</th><th>{t("New names")}</th><th>{t("Already known")}</th><th>{t("On the list")}</th><th>{t("Turned down")}</th><th>{t("Waiting")}</th><th>{t("Credits")}</th></tr></thead>
@@ -104,7 +104,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       )}
 
       <details className={styles.details}>
-        <summary>{t("How the score works")}</summary>
+        <summary className="button small">{t("How the score works")}</summary>
         <p>{t("A company can reach {n} points:", { n: Object.values(weights.value as Record<string, number>).reduce((a, b) => a + b, 0) })}</p>
         <ul>{Object.entries(weights.value as Record<string, number>).map(([key, max]) => <li key={key}>{t("{part}: up to {max}", { part: t.stored(key.replaceAll("_", " ")), max })}</li>)}</ul>
         <p>{t("Points per signal, halved after 90 days or without a date: {list}.", { list: vocab.map((v) => `${t.stored(v.label)} ${v.config.points ?? 0}`).join(", ") })}</p>
@@ -130,11 +130,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       </div>
 
       <details className={styles.details}>
-        <summary>{t("Turned down ({n})", { n: turnedDown.length })}</summary>
+        <summary className="button small">{t("Turned down ({n})", { n: turnedDown.length })}</summary>
         <ul>{turnedDown.map((c) => <li key={c.name}>{c.name}: {c.reason && t.stored(c.reason)}{c.batch && <span className={styles.muted}> {t("Batch {n}", { n: c.batch })}</span>}</li>)}</ul>
       </details>
       <details className={styles.details}>
-        <summary>{t("Waiting to be checked ({n})", { n: waiting.length })}</summary>
+        <summary className="button small">{t("Waiting to be checked ({n})", { n: waiting.length })}</summary>
         <ul>{waiting.map((c) => <li key={c.name}>{c.name}{c.batch && <span className={styles.muted}> {t("Batch {n}", { n: c.batch })}</span>}</li>)}</ul>
       </details>
     </main>

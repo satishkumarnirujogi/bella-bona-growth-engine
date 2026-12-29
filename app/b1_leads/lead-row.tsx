@@ -33,7 +33,7 @@ export function LeadRow({ lead: l, labels, facts, t }: { lead: Record<string, an
         </details>
         {facts && (
           <details className={styles.details}>
-            <summary>{t("All data")}</summary>
+            <summary className="button small">{t("All data")}</summary>
             <dl className={styles.facts}>
               {(Object.entries(l.facts) as [string, Fact][]).map(([key, f]) => (
                 <div key={key}>
@@ -42,7 +42,7 @@ export function LeadRow({ lead: l, labels, facts, t }: { lead: Record<string, an
                 </div>
               ))}
             </dl>
-            <a href={`/b0_console/companies/${l.company_id}`}>{t("Company page")}</a>
+            <a className="button small" href={`/b0_console/companies/${l.company_id}`}>{t("Company page")}</a>
           </details>
         )}
       </td>

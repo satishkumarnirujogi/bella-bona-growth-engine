@@ -64,7 +64,7 @@ export async function CallSection({ leadId, requested }: { leadId: string; reque
           {call.objections.length > 0 && (
             <ul>{call.objections.map((o, i) => <li key={i}><strong>{t.stored(o.type)}</strong> ({o.resolved ? t("resolved") : t("open")}): “{o.said}” {t("Answer: {answer}", { answer: o.answer })}</li>)}</ul>
           )}
-          <details><summary>{t("Transcript")}</summary>
+          <details><summary className="button small">{t("Transcript")}</summary>
             {call.transcript.map((l, i) => <p key={i}><strong>{l.role === "agent" ? t("Agent") : t("Prospect")}:</strong> {l.text}</p>)}
           </details>
         </article>

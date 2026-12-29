@@ -42,7 +42,7 @@ export function AddCompany({ leadId, reasons }: { leadId: string; reasons: Reaso
   const { busy, run, problem } = useSave();
   return (
     <details>
-      <summary>{t("Do not contact this company")}</summary>
+      <summary className="button">{t("Do not contact this company")}</summary>
       <form className={css.form} onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); run(() => addLead(leadId, form)); }}>
         <Pick reasons={reasons} />
         <button disabled={busy}>{t("Add to the list")}</button>

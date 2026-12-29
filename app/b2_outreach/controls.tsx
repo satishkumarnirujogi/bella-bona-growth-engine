@@ -144,7 +144,7 @@ export function SendMessage({ leadId, message: m, contact, company, mailbox, liv
           : <button className={css.primary} disabled={!approved || busy} onClick={() => run(() => send(leadId, m.id))}>{t("Mark as sent (simulated)")}</button>}
         {email && mailbox && !approved && <button disabled={busy} onClick={() => run(() => sendTest(m.id), () => setDone("Test sent to our own mailbox."))}>{t("Send a test to our mailbox")}</button>}
         {!email && <button onClick={() => navigator.clipboard.writeText(text).then(() => setDone("Copied."), () => setDone("The browser did not allow copying."))}>{t("Copy text")}</button>}
-        {!email && <a target="_blank" rel="noreferrer"
+        {!email && <a className="button" target="_blank" rel="noreferrer"
           href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([contact, company].filter(Boolean).join(" "))}`}>{t("Find on LinkedIn")}</a>}
         {children}
       </div>
@@ -208,7 +208,7 @@ export function BookingForm({ booking: b, campaignId, connected }: {
       <div className={css.bar}>
         <button className={css.primary} disabled={busy}>{b.status === "booked" ? t("Save changes") : t("Confirm appointment")}</button>
         <button type="button" className={css.quiet} disabled={busy} onClick={() => run(() => cancelAppointment(b.id))}>{t("Cancel appointment")}</button>
-        {b.calendar_url && <a href={b.calendar_url} target="_blank" rel="noreferrer">{t("Open in Google Calendar")}</a>}
+        {b.calendar_url && <a className="button" href={b.calendar_url} target="_blank" rel="noreferrer">{t("Open in Google Calendar")}</a>}
       </div>
       <p><small>{connected ? t("Saving also updates our own Google Calendar. The company gets no invitation.") : t("No calendar is connected, so this appointment is only saved here.")}</small></p>
       {error && <p role="alert" className={css.error}>{t.stored(error)}</p>}

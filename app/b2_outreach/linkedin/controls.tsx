@@ -40,7 +40,7 @@ export function NoteTools({ leadId, body, text, search, done, approved, locked }
     <>
       <div className={css.bar}>
         {approved && <><button onClick={() => navigator.clipboard.writeText(text).then(() => setCopied("Copied."), () => setCopied("The browser did not allow copying."))}>{t("Copy text")}</button>
-        <a target="_blank" rel="noreferrer" href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(search)}`}>{t("Find on LinkedIn")}</a>
+        <a className="button" target="_blank" rel="noreferrer" href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(search)}`}>{t("Find on LinkedIn")}</a>
         <button disabled={busy || locked} onClick={() => run(() => tickNote(leadId, true))}>{t("Mark as done (practice)")}</button></>}
         <button className={css.quiet} onClick={() => setEditing(true)}>{t("Edit")}</button>
         <span role="status">{copied && t(copied)}</span>

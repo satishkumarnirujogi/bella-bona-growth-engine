@@ -57,7 +57,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
   return (
     <main className={styles.page}>
-      <p><Link href={`/b1_leads?campaign=${encodeURIComponent(campaign.key)}`}>{t("Back to the companies")}</Link></p>
+      <p><Link className="button small back" href={`/b1_leads?campaign=${encodeURIComponent(campaign.key)}`}>{t("Back to the companies")}</Link></p>
       <h1>{t("Batch {n}", { n: batch.number })}: {campaign.city}</h1>
       <p>{t.date(batch.started_at, { timeZone: "Europe/Berlin", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}{batch.status === "running" && ` (${t("open")})`}</p>
 

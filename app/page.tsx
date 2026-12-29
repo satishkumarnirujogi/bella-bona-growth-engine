@@ -34,7 +34,7 @@ async function Status() {
   const builds = await Promise.all(BUILDS.map((build) => check(build, t)));
   return (
     <details>
-      <summary>{t("System status")}</summary>
+      <summary className="button small">{t("System status")}</summary>
       <table>
         <thead><tr><th>{t("Build")}</th><th>{t("Database")}</th></tr></thead>
         <tbody>{builds.map(({ build, label, status }) => <tr key={build}><td>{label}</td><td>{status}</td></tr>)}</tbody>
@@ -93,7 +93,7 @@ async function Work() {
               </li>
             );
           })}</ul>
-          {groups.length > SHOWN && <p><Link href="/messages">{t("See all {n} companies", { n: groups.length })}</Link></p>}
+          {groups.length > SHOWN && <p><Link className="button" href="/messages">{t("See all {n} companies", { n: groups.length })}</Link></p>}
         </section>
       )}
     </>
