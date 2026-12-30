@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { checkText, numbersIn, overlap } from "./check";
 import type { Angle, Format, Persona } from "./config";
 import { judge, readResults, type Result } from "./results";
+import { zipSync } from "fflate";
+import { openFiles } from "./zip";
 import { pickSlots, shareOut, type Past } from "./slots";
 
 const mix = { static: 12, carousel: 7, video: 7, audio: 4 };
@@ -89,4 +91,11 @@ test("results files are read with commas or semicolons, and bad lines are named"
   ]);
   assert.equal(readResults("creative_key;day;impressions;clicks;spend_eur\nk1;2027-01-31;100;3;1,5")[2].value, 1.5);
   assert.throws(() => readResults("creative_key,day,impressions,clicks\nk1,31.01.2027,1,1"), /Line 2/);
+});
+
+test("a zip opens like the files inside it, whatever folder they are in", async () => {
+  const zip = zipSync({ "ads/": new Uint8Array(), "ads/creatives.json": new TextEncoder().encode("[]"), "ads/a.jpg": new Uint8Array([1, 2, 3]) });
+  const found = await openFiles([new File([zip], "ads.ZIP"), new File(["x"], "b.jpg")]);
+  assert.deepEqual([...found.keys()].sort(), ["a.jpg", "b.jpg", "creatives.json"]);
+  assert.equal(await found.get("creatives.json")!.text(), "[]");
 });

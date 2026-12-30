@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useT } from "@/app/language/client";
 import type { Format, Platform } from "@/builds/b3_creative/config";
+import { MAX_FILE, openFiles, PART_SIZE } from "@/builds/b3_creative/zip";
 import { filesToLoad, importResults, loadAdsFrom, newAngle, plan, simulate, unfinished } from "./actions";
 import css from "./creative.module.css";
 
@@ -202,27 +203,32 @@ export function AddAngle({ designs }: { designs: { key: string; name: string; pi
   );
 }
 
-/** Loads a folder made by "export", so that finished ads need not be paid for twice. */
-export function LoadFolder({ campaignId, city }: { campaignId: string; city: string }) {
+/** Loads what "export" made, as a zip or as its files, so that finished ads need not be paid for twice. */
+export function LoadAds({ campaignId, city }: { campaignId: string; city: string }) {
   const t = useT();
   const { busy, run, note } = useAction();
   const [done, setDone] = useState("");
   async function load(all: File[]): Promise<{ value?: number; error?: string }> {
-    const byName = new Map(all.map((f) => [f.name, f]));
+    const byName = await openFiles(all);
     const list = byName.get("creatives.json");
-    if (!list) return { error: t("This folder has no creatives.json. Choose the unzipped folder with the ads.") };
+    if (!list) return { error: t("There is no creatives.json in your choice. Choose the zip file, or all files of the folder.") };
     const rows = JSON.parse(await list.text());
     const wanted = await filesToLoad(campaignId, rows);
     if (!wanted.value) return { error: wanted.error };
     const absent = wanted.value.find((n) => !byName.has(n));
-    if (absent) return { error: t("The file {name} is missing in this folder", { name: absent }) };
+    if (absent) return { error: t("The file {name} is missing in your choice", { name: absent }) };
+    const large = wanted.value.find((n) => byName.get(n)!.size > MAX_FILE);
+    if (large) return { error: t("{name} is too large. A file can have up to 10 MB.", { name: large }) };
     const waiting = [...wanted.value];
     let saved = 0;
     const worker = async () => {
       for (let name = waiting.shift(); name; name = waiting.shift()) {
-        const response = await fetch(`/b3_creative/load/${city}/${encodeURIComponent(name)}`, { method: "PUT", body: byName.get(name) });
-        if (response.status === 413) throw new Error(t("{name} is too large. A file can have up to 4.5 MB here.", { name }));
-        if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? `${name}: error ${response.status}`);
+        const file = byName.get(name)!;
+        const parts = Math.max(1, Math.ceil(file.size / PART_SIZE));
+        for (let part = 0; part < parts; part++) {
+          const response = await fetch(`/b3_creative/load/${city}/${encodeURIComponent(name)}?part=${part}&parts=${parts}`, { method: "PUT", body: file.slice(part * PART_SIZE, (part + 1) * PART_SIZE) });
+          if (!response.ok) throw new Error((await response.json().catch(() => null))?.error ?? `${name}: error ${response.status}`);
+        }
         setDone(t("{done} of {total} files…", { done: ++saved, total: wanted.value!.length }));
       }
     };
@@ -231,8 +237,8 @@ export function LoadFolder({ campaignId, city }: { campaignId: string; city: str
   }
   return (
     <div className={css.bar}>
-      <label className={css.file}>{t("Load a folder of finished ads")}
-        <input type="file" multiple disabled={busy} ref={(input) => input?.setAttribute("webkitdirectory", "")} onChange={async (e) => {
+      <label className={css.file}>{t("Load finished ads (zip file)")}
+        <input type="file" multiple accept=".zip,.json,.jpg,.mp4,.mp3" disabled={busy} onChange={async (e) => {
           const input = e.currentTarget;
           if (!input.files?.length) return;
           await run(() => load([...input.files!]), (n) => t("Loaded {n} ads", { n: Number(n) }));
