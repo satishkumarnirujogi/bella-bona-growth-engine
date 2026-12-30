@@ -5,6 +5,7 @@ import { files } from "@/shared/files";
 import { sql, type Campaign } from "./config";
 import type { Brief, Copy } from "./write";
 import type { Check } from "./check";
+import { MAX_FILE, PART_SIZE } from "./zip";
 
 export type Row = Pick<Brief, "persona" | "angle" | "hook" | "format" | "platform" | "batch" | "inspired_by"> & {
   key: string; made_by: string; copy: Copy; asset_paths: string[]; qc_status: string; qc_report: Check[]; content_hash: string | null; cost_usd: string;
@@ -54,10 +55,29 @@ export async function missingFiles(campaign: Campaign, rows: Row[]): Promise<str
   return rows.filter((r) => !known.has(r.key)).flatMap((r) => r.asset_paths.map((p) => basename(p)));
 }
 
-export async function saveFile(campaign: Campaign, name: string, bytes: Uint8Array): Promise<string> {
+function checkName(campaign: Campaign, name: string): string {
   const mimeType = TYPES[name.split(".").pop() ?? ""];
   if (!mimeType || !name.startsWith(`${campaign.key}_`)) throw new Error(`"${name}" is not a file of an ad for ${campaign.city}`);
+  return mimeType;
+}
+
+export async function saveFile(campaign: Campaign, name: string, bytes: Uint8Array): Promise<string> {
+  const mimeType = checkName(campaign, name);
+  if (bytes.byteLength > MAX_FILE) throw new Error(`${name} is larger than 10 MB`);
   return files("b3_creative").put(campaign.key, name, { bytes, mimeType });
+}
+
+/** Takes a file in parts, sent in order. The last one puts them together. */
+export async function savePart(campaign: Campaign, name: string, bytes: Uint8Array, part: number, parts: number): Promise<void> {
+  if (!Number.isInteger(part) || !Number.isInteger(parts) || part < 0 || part >= parts || parts > Math.ceil(MAX_FILE / PART_SIZE)) throw new Error("This part of the file does not exist");
+  if (parts === 1) return void (await saveFile(campaign, name, bytes));
+  checkName(campaign, name);
+  const store = files("b3_creative");
+  if (part < parts - 1) return void (await store.put(campaign.key, `${name}.part${part}`, { bytes, mimeType: "application/octet-stream" }));
+  const earlier = Array.from({ length: part }, (_, i) => `b3_creative/${campaign.key}/${name}.part${i}`);
+  const before = await Promise.all(earlier.map(async (path) => (await store.get(path)).bytes));
+  await saveFile(campaign, name, Buffer.concat([...before, bytes]));
+  await Promise.all(earlier.map((path) => store.remove(path)));
 }
 
 /** Adds the ads of an exported folder. Their files must be saved first. */
