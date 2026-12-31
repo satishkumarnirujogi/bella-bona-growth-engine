@@ -8,7 +8,7 @@ import { type Brief, type Copy, wordsOf } from "./write";
 
 export const PHOTO = "Pictures look right";
 const CHECKS: Record<string, string> = {
-  [PHOTO]: "Go through every hand and arm: it must belong to a person whose head and body are in the picture. A hand or arm alone fails, also at the edge. Go through the objects that the words name: they are there, in the right number. Nothing else is broken: fingers, cutlery, food, dishes. No gibberish lettering, foreign logos or recognisable faces. The food looks good where it should. Our own logo, words and label are drawn on top and are fine.",
+  [PHOTO]: "Go through every hand and arm: it must belong to a person whose head and body are in the picture. A hand or arm alone fails, also at the edge. One hidden behind its own body or a table is fine. Go through the objects that the words name: they are there, in the right number. A scene at work looks like an office, not like a home. Nothing else is broken: fingers, cutlery, food, dishes. No gibberish lettering, foreign logos or recognisable faces. The food looks good where it should. Our own logo, words and label are drawn on top and are fine.",
   "Easy to read": "All words are large enough and complete, nothing is cut off or covered, and contrast is good.",
   "Only true claims": "Every statement about Bella&Bona follows from the list of allowed claims. Nothing suggests customers in a city where there are none. What the people in a scene eat, want or do is a story, not a claim.",
   "No invented customer or employee": "Nobody is presented as a real customer, employee or reviewer. A scene that is clearly a joke or a story is fine.",
@@ -34,7 +34,8 @@ faults: one short English sentence for each of these that you really see, with i
 - steam from cold food, or thick smoke
 - letters, logos or gibberish writing
 - something important in the description that is missing or wrong
-Soft focus in the background and taste are not faults.`,
+- a scene at work that could just as well be a home, because nothing in the room shows an office
+These are not faults: an arm, hand or leg hidden behind its own body, a chair or a table, a dish that differs a little from its description, soft focus in the background, taste.`,
     },
     { role: "user", content: `The photo should show: ${shows}` },
   ], schema, [photo]);
