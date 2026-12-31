@@ -7,7 +7,7 @@ const base = "localhost:5432/bb_scratch";
 process.env.DATABASE_URL_B2_OUTREACH ??= `postgresql://b2_outreach:local@${base}`;
 const owner = postgres(process.env.DATABASE_URL_OWNER ?? `postgresql://bb_owner:local@${base}`, { max: 1 });
 const { db } = await import("@/shared/db");
-const { isOtherLanguage, loadPlan, startCall } = await import("./call");
+const { inEuros, isOtherLanguage, loadPlan, startCall } = await import("./call");
 const { leadsToDraft } = await import("./events");
 const { listCallers, listDecided } = await import("./overview");
 const { simulateSend } = await import("./sequence");
@@ -70,6 +70,12 @@ test("a turn in the wrong language is noticed", () => {
   assert.ok(!isOtherLanguage("Thank you. Is that GMN Paul Müller Industrie GmbH & Co. KG, on the Äußere Bayreuther Straße?", "en-GB"));
   assert.ok(!isOtherLanguage("Danke, gern.", "en-GB"), "too short to tell");
   assert.ok(!isOtherLanguage(german, "fr-FR"));
+});
+
+test("prices are always spoken in euros", () => {
+  assert.equal(inEuros("Meals cost between seven pounds ninety and ten pounds forty each."), "Meals cost between seven euros ninety and ten euros forty each.");
+  assert.equal(inEuros("From £7.90, or ninety pence more."), "From 7.90 euros, or ninety cents more.");
+  assert.equal(inEuros("Die Gerichte kosten ab 7,90 Euro."), "Die Gerichte kosten ab 7,90 Euro.");
 });
 
 test("a call service without an adapter stops the call", async () => {
