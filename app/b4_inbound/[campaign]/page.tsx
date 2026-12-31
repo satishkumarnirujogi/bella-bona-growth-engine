@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -6,6 +7,9 @@ import { getCampaign, getCopy, getPrices, getRoles, getRule } from "@/builds/b4_
 import { pickLang, texts } from "@/builds/b4_inbound/texts";
 import { LanguageLinks } from "../LanguageLinks";
 import { Calculator } from "../Calculator";
+import curry from "../food/curry.webp";
+import pasta from "../food/pasta.webp";
+import salad from "../food/salad.webp";
 import styles from "../styles.module.css";
 
 export async function generateMetadata({ searchParams }: PageProps<"/b4_inbound/[campaign]">): Promise<Metadata> {
@@ -29,12 +33,19 @@ export default async function Page({ params, searchParams }: PageProps<"/b4_inbo
 
   return (
     <main className={styles.page} lang={lang}>
-      <header className={styles.top}>
-        <p>{t.values(rule.year, campaign.city)}</p>
-        <LanguageLinks lang={lang} query={query} />
-      </header>
-      <h1>{copy.headline}</h1>
-      <p className={styles.intro}>{copy.intro}</p>
+      <div className={styles.hero}>
+        <div className={styles.food} aria-hidden="true">
+          {[pasta, curry, salad].map((dish) => <Image key={dish.src} src={dish} alt="" sizes="19rem" preload />)}
+        </div>
+        <header className={styles.top}>
+          <p className={styles.brand}><b>Bella&amp;Bona</b> {t.brandNote}</p>
+          <LanguageLinks lang={lang} query={query} />
+        </header>
+        <p className={styles.eyebrow}>{t.values(rule.year, campaign.city)}</p>
+        <h1>{copy.headline}</h1>
+        <p className={styles.intro}>{copy.intro}</p>
+      </div>
+      <div className={styles.body}>
       <Calculator
         campaign={campaign.key} lang={lang} rule={rule} prices={prices} roles={roles}
         role={roles.some((r) => r.key === query.persona) ? query.persona : ""}
@@ -42,9 +53,10 @@ export default async function Page({ params, searchParams }: PageProps<"/b4_inbo
         isTest={isTest}
       />
       <footer className={styles.foot}>
-        <p>{t.notice}{isTest && " · Test"}</p>
+        <p>{t.notice} {t.pictures}{isTest && " · Test"}</p>
         <Link href={`/b4_inbound/privacy?lang=${lang}`}>{t.privacy}</Link>
       </footer>
+      </div>
     </main>
   );
 }

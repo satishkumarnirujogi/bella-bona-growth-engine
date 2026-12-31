@@ -1,4 +1,3 @@
-import "@fontsource-variable/schibsted-grotesk";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import styles from "./styles.module.css";

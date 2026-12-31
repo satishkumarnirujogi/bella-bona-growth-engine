@@ -1,9 +1,11 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { calculate, maxSubsidy, taxFreeSubsidy, type Rule } from "@/builds/b4_inbound/calc";
 import { euro, LUNCH_NOW, number, percent, texts, type FieldError, type Lang } from "@/builds/b4_inbound/texts";
 import { submitForm } from "./actions";
+import grain from "./food/grain.webp";
 import styles from "./styles.module.css";
 
 type Props = {
@@ -144,6 +146,7 @@ export function Calculator({ campaign, lang, rule, prices, roles, role, utm, isT
       </details>
 
       <section ref={formSection} className={styles.formSection} aria-labelledby="form-title">
+        <Image className={styles.plate} src={grain} alt="" sizes="21rem" />
         {doneId ? (
           <div role="status">
             <h2 id="form-title">{t.doneTitle}</h2>
