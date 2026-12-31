@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { chosenLang } from "@/app/language/server";
+import { Logo } from "@/app/logo";
 import { getCampaign, getCopy, getPrices, getRoles, getRule } from "@/builds/b4_inbound/config";
 import { pickLang, texts } from "@/builds/b4_inbound/texts";
 import { LanguageLinks } from "../LanguageLinks";
@@ -33,14 +34,15 @@ export default async function Page({ params, searchParams }: PageProps<"/b4_inbo
 
   return (
     <main className={styles.page} lang={lang}>
+      <header className={styles.top}>
+        <Logo className={styles.logo} />
+        <p>{t.brandNote}</p>
+        <LanguageLinks lang={lang} query={query} />
+      </header>
       <div className={styles.hero}>
         <div className={styles.food} aria-hidden="true">
           {[pasta, curry, salad].map((dish) => <Image key={dish.src} src={dish} alt="" sizes="19rem" preload />)}
         </div>
-        <header className={styles.top}>
-          <p className={styles.brand}><b>Bella&amp;Bona</b> {t.brandNote}</p>
-          <LanguageLinks lang={lang} query={query} />
-        </header>
         <p className={styles.eyebrow}>{t.values(rule.year, campaign.city)}</p>
         <h1>{copy.headline}</h1>
         <p className={styles.intro}>{copy.intro}</p>

@@ -17,7 +17,7 @@ export const LUNCH_NOW = ["nothing", "canteen", "delivery", "vouchers"] as const
 export type FieldError = "name" | "company" | "email" | "phone" | "headcount" | "input" | "rate" | "failed";
 
 const de = {
-  brandNote: "Unabhängiger Essenszuschuss-Rechner",
+  brandNote: "Unabhängiges Projekt, nicht von Bella&Bona betrieben",
   notice: "Unabhängiges Projekt, keine offizielle Website von Bella&Bona.",
   pictures: "Bilder: KI-generiert.",
   formNotice: "Eure Angaben gehen an ein unabhängiges Projekt, nicht an Bella&Bona. Anrufe sind nur simuliert, euer Telefon klingelt nicht.",
@@ -132,7 +132,7 @@ Diese Mail kommt einmalig, weil jemand mit dieser Adresse die Vorlage angeforder
 };
 
 const en: typeof de = {
-  brandNote: "Independent lunch subsidy calculator",
+  brandNote: "Independent project, not run by Bella&Bona",
   notice: "Independent project, not an official Bella&Bona website.",
   pictures: "Pictures: AI-generated.",
   formNotice: "Your details go to an independent project, not to Bella&Bona. Calls are only simulated, your phone will not ring.",

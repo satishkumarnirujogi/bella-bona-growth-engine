@@ -12,24 +12,23 @@
 .site dl, .site dd { margin: 0; }
 
 .page { max-width: none; padding: 0; }
-.hero, .body { padding-inline: max(clamp(1rem, 4vw, 2.5rem), calc(50% - 32.5rem)); }
+.top, .hero, .body { padding-inline: max(clamp(1rem, 4vw, 2.5rem), calc(50% - 32.5rem)); }
 .body { padding-block: clamp(1.75rem, 4vw, 3rem) 3rem; }
-.hero { position: relative; overflow: hidden; min-height: 31rem; padding-block: 1.25rem 3rem; background: var(--main); color: #fff; }
+.hero { position: relative; overflow: hidden; min-height: 27.5rem; padding-block: 3.5rem 3rem; background: var(--main); color: #fff; }
 .hero > :not(.food) { position: relative; z-index: 1; }
-.brand { font-size: 0.9rem; color: #cfe0d2; }
-.brand b { display: block; font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; color: var(--lime); }
 .eyebrow { margin: 0 0 0.75rem; color: var(--lime); }
 .food img { position: absolute; width: 18.5rem; height: auto; border-radius: 50%; box-shadow: 0 1.5rem 2.5rem rgb(0 0 0 / 0.35); }
 .food { position: absolute; inset: 0 max(0rem, calc(50% - 35rem)) 0 auto; width: 34rem; }
-.food img:nth-child(1) { right: 4rem; top: 4.75rem; }
-.food img:nth-child(2) { right: 15.75rem; top: 17.75rem; }
-.food img:nth-child(3) { right: -3rem; top: 20.5rem; }
+.food img:nth-child(1) { right: 4rem; top: 1.75rem; }
+.food img:nth-child(2) { right: 15.75rem; top: 14.25rem; }
+.food img:nth-child(3) { right: -3rem; top: 17.25rem; }
 .top, .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; font-size: 0.9rem; }
-.top { align-items: flex-start; }
-.top nav { background: var(--main); }
+/* As on bellabona.com: the word mark in dark green on a white bar. The line beside it says who does not run this page. */
+.top { align-items: center; gap: 0.6rem 1.25rem; padding-block: 1.1rem; background: #fff; }
+.logo { display: block; width: 9.2rem; height: auto; }
+.top p { flex: 1 1 14rem; padding-left: 1.25rem; border-left: 1px solid var(--line); color: var(--soft); }
 .top nav [aria-current] { background: var(--lime); color: var(--ink); }
 .foot { color: var(--soft); }
-.top { margin-bottom: clamp(1.5rem, 5vw, 3.5rem); }
 .top p, .foot p { margin: 0; }
 .foot { margin-top: 2.5rem; font-size: 0.8rem; }
 .intro { font-size: 1.15rem; max-width: 32rem; margin: 1rem 0 0; }
@@ -168,6 +167,9 @@
   .calculator, .formSection, .columns { grid-template-columns: minmax(0, 1fr); }
   .inputs { padding-top: 0; position: static; }
   .plate { display: none; }
+  .logo { width: 7.5rem; margin-right: auto; }
+  .top p { order: 1; flex-basis: 100%; padding: 0; border: 0; }
+  .hero { padding-top: 1.75rem; }
   /* On a phone the result sits below the inputs, so the monthly cost stays in view while someone moves the sliders. */
   .live { display: block; position: sticky; bottom: 0.5rem; z-index: 1; margin: 0; padding: 0.7rem 1rem; border-radius: 0.75rem; background: var(--ink); color: #fff; }
   .live strong { font-size: 1.35rem; }
