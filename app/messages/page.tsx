@@ -19,6 +19,7 @@ import { CallSection } from "../b2_outreach/call-section";
 import { EditMessage, SendMessage, SyncEvents } from "../b2_outreach/controls";
 import { NoteTools } from "../b2_outreach/linkedin/controls";
 import { Decide, Keys } from "./decide";
+import { Companies, type Company as Listed } from "./list";
 import css from "./messages.module.css";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +29,15 @@ export const generateMetadata = async (): Promise<Metadata> => ({ title: (await 
 type T = Awaited<ReturnType<typeof getT>>;
 const VIEWS = { review: "To review", ready: "Ready to send", calls: "Calls", changes: "To change", sent: "Sent (trial)" } as const satisfies Record<string, Text>;
 type View = keyof typeof VIEWS;
-/** One line of the list on the left. */
-type Row = { id: string; lead_id: string | null; title: string; line: string; tag?: { text: string; tone: "wait" | "bad" }; heading?: string; query?: string };
+/** One line of the list on the left. Lines with the same company stand together. */
+type Row = { id: string; lead_id: string | null; company: string; title: string; line: string; tag?: { text: string; tone: "wait" | "bad" }; heading?: string; query?: string };
+
+/** Puts everything of one company together, in the order in which the companies first appear. */
+function together(items: Item[]): Item[] {
+  const groups = new Map<string, Item[]>();
+  for (const item of items) groups.set(item.lead_id, [...(groups.get(item.lead_id) ?? []), item]);
+  return [...groups.values()].flat();
+}
 
 const day = (t: T, date: Date) => t.date(date, { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short" });
 
@@ -49,25 +57,30 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const [t, { groups, hidden }, decided, callers] = await Promise.all([getT(), listPending(), listDecided(), listCallers()]);
 
   const drafts = groups.flatMap((group) => group.items.map((item) => ({ group, item })));
-  const by = (state: Item["state"]) => decided.filter((d) => d.state === state);
+  const by = (state: Item["state"]) => together(decided.filter((d) => d.state === state));
   const counts: Record<View, number> = { review: drafts.length, ready: by("ready").length, calls: callers.requests.length + callers.planned.length, changes: by("changes").length, sent: by("sent").length };
   const now = new Date();
   const line = (d: Item) => (d.kind === "note" ? t("LinkedIn connection note") : t("Step {n}: {channel}", { n: d.step!, channel: channelName(t, d.channel) }));
   const due = (d: { after: number | null; due_at: Date | null }): Row["tag"] =>
     d.after === null || (d.due_at && d.due_at <= now) ? undefined : { text: d.due_at ? t("From {day}", { day: day(t, d.due_at) }) : t("After step {n}", { n: d.after }), tone: "wait" };
   const rows: Row[] = view === "review"
-    ? drafts.map(({ group, item }) => ({ id: item.subject_id, lead_id: group.lead_id, title: group.lead_id ? group.title : t.stored(item.title), line: group.lead_id ? what(t, item, group.title) : t.stored(group.title) }))
+    ? drafts.map(({ group, item }) => ({ id: item.subject_id, lead_id: group.lead_id, company: group.key, title: group.lead_id ? group.title : t.stored(group.title), line: group.lead_id ? what(t, item, group.title) : t.stored(item.title) }))
     : view === "calls" ? [
-      ...callers.requests.map((r, i): Row => ({ id: r.lead_id, lead_id: r.lead_id, title: r.company_name, line: r.contact_name, query: `&call=${r.language ?? "asked"}`, heading: i ? undefined : t("Calls people asked for"),
+      ...callers.requests.map((r, i): Row => ({ id: r.lead_id, lead_id: r.lead_id, company: r.lead_id, title: r.company_name, line: r.contact_name, query: `&call=${r.language ?? "asked"}`, heading: i ? undefined : t("Calls people asked for"),
         tag: r.blocked ? { text: t("Do not contact"), tone: "bad" } : { text: r.due_at <= now ? t("Due now") : day(t, r.due_at), tone: "wait" } })),
-      ...callers.planned.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, title: c.company_name, line: t("Call plan approved"), heading: i ? undefined : t("Planned calls"), tag: due(c) })),
-      ...callers.called.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, title: c.company_name, line: `${t.stored((c.outcome ?? "").replaceAll("_", " "))} · ${day(t, c.at!)}`, heading: i ? undefined : t("Earlier calls") })),
-      ...callers.practice.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, title: c.company_name, line: t("Practice call"), heading: i ? undefined : t("Practise with a top company") })),
+      ...callers.planned.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, company: c.lead_id, title: c.company_name, line: t("Call plan approved"), heading: i ? undefined : t("Planned calls"), tag: due(c) })),
+      ...callers.called.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, company: c.lead_id, title: c.company_name, line: `${t.stored((c.outcome ?? "").replaceAll("_", " "))} · ${day(t, c.at!)}`, heading: i ? undefined : t("Earlier calls") })),
+      ...callers.practice.map((c, i): Row => ({ id: c.lead_id, lead_id: c.lead_id, company: c.lead_id, title: c.company_name, line: t("Practice call"), heading: i ? undefined : t("Practise with a top company") })),
     ]
-    : by(view).map((d) => ({ id: d.id, lead_id: d.lead_id, title: d.company_name, line: line(d) + (d.sent_at ? ` · ${day(t, d.sent_at)}` : ""),
+    : by(view).map((d) => ({ id: d.id, lead_id: d.lead_id, company: d.lead_id, title: d.company_name, line: line(d) + (d.sent_at ? ` · ${day(t, d.sent_at)}` : ""),
       tag: view === "ready" ? due(d) : undefined }));
 
   const link = (row: Row) => `/messages?view=${view}&id=${row.id}${row.query ?? ""}`;
+  const companies: Listed[] = [];
+  for (const row of rows) {
+    if (companies.at(-1)?.key !== row.company) companies.push({ key: row.company, title: row.title, entries: [] });
+    companies.at(-1)!.entries.push({ id: row.id, href: link(row), title: row.line, tag: row.tag });
+  }
   // What was just sent or changed stays on screen, although it has left this list. So does a company that was called from its own page.
   const moved = wanted && !rows.some((r) => r.id === wanted) ? decided.find((d) => d.id === wanted) : undefined;
   const elsewhere = view === "calls" && wanted && /^[0-9a-f-]{36}$/i.test(wanted) && !rows.some((r) => r.id === wanted) ? wanted : undefined;
@@ -98,7 +111,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <div className={css.columns} data-open={wanted ? true : undefined}>
         <nav className={css.list} aria-label={t(VIEWS[view])}>
           {rows.length === 0 && <p className={css.muted}>{t("The list is empty.")}</p>}
-          {rows.map((r) => (
+          {view !== "calls" && <Companies key={view} companies={companies} current={current?.id} own={leadId ?? current?.company} opened={!!wanted} />}
+          {view === "calls" && rows.map((r) => (
             <div key={r.id}>
               {r.heading && <h2>{r.heading}</h2>}
               <Link href={link(r)} scroll={false} aria-current={r === current ? "true" : undefined}>

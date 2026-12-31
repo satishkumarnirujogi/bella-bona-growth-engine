@@ -743,6 +743,7 @@ export const ui = {
   "Practise with a top company": "Üben mit einer Top-Firma",
   "From {day}": "Ab {day}",
   "After step {n}": "Nach Schritt {n}",
+  "Entries: {n}": "Einträge: {n}",
   "The list is empty.": "Die Liste ist leer.",
   "Back to the list": "Zurück zur Liste",
   "{n} of {all}": "{n} von {all}",
