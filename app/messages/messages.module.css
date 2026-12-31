@@ -9,6 +9,15 @@
 .list a[aria-current] { background: var(--cream); border-color: var(--green); }
 .list strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
 .list small { display: block; font-size: 0.88rem; color: var(--muted); }
+.company { display: flex; align-items: center; gap: 0.6rem; width: 100%; padding: 0.6rem 0.9rem; border: 1px solid transparent; border-radius: var(--radius-small); background: none; color: var(--ink); text-align: left; }
+.company:hover { background: var(--mist); }
+.company::before { content: ""; flex: none; width: 0.45rem; height: 0.45rem; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.company[aria-expanded="true"]::before { transform: rotate(45deg); }
+.company strong { flex: 1; min-width: 0; }
+.company span { color: var(--muted); font-size: 0.85rem; }
+.company[data-current] { background: var(--cream); }
+.entries { display: grid; gap: 0.15rem; margin: 0.15rem 0 0.6rem 1.4rem; }
+.list .entries a { padding: 0.45rem 0.8rem; }
 .wait { composes: tag wait from global; margin-top: 0.3rem; }
 .bad { composes: tag bad from global; }
 .good { composes: tag good from global; }

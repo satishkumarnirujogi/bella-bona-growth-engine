@@ -5,7 +5,7 @@ import { useT } from "@/app/language/client";
 import type { Text } from "@/app/language";
 import { cancelAppointment, draft, edit, listLeadsToDraft, saveAppointment, send, sendMail, sendTest, syncEvents } from "./actions";
 import { useAction } from "./use-action";
-import type { Address } from "@/builds/b2_outreach/mail";
+import type { Address, Footer } from "@/builds/b2_outreach/mail";
 import css from "./outreach.module.css";
 
 /** Picks up approvals and new inbound leads whenever the page is opened. */
@@ -99,13 +99,13 @@ export function DraftOne({ leadId, contact, personas, now, hasDraft }: {
 
 type Shown = { id: string; step: number; channel: string; subject: string | null; body: string; status: string; sent: boolean };
 type Preview = {
-  leadId: string; message: Shown; contact: string | null; company: string; sender: string; addresses: Address[];
+  leadId: string; message: Shown; contact: string | null; company: string; sender: string; addresses: Address[]; footer: Footer | null;
   /** The mailbox that sends, if one is connected, and whether it may write to companies. */
   mailbox: string | null; live: boolean;
 };
 
 /** Shows a message the way its reader would see it, and sends it. */
-export function SendMessage({ leadId, message: m, contact, company, mailbox, live, sender, addresses, children }: Preview & { children?: ReactNode }) {
+export function SendMessage({ leadId, message: m, contact, company, mailbox, live, sender, addresses, footer, children }: Preview & { children?: ReactNode }) {
   const t = useT();
   const { busy, error, run } = useAction();
   const [done, setDone] = useState<Text>();
@@ -122,6 +122,7 @@ export function SendMessage({ leadId, message: m, contact, company, mailbox, liv
           <h3>{m.subject}</h3>
           <p><strong>Bella&amp;Bona</strong>{mailbox && ` <${mailbox}>`}<br />{t("To: {name}", { name: to ? `${contact ?? company} <${to}>` : [contact, company].filter(Boolean).join(", ") })}</p>
           <p className={css.body}>{text}</p>
+          {footer && <p><a href={footer.url} target="_blank" rel="noreferrer">{footer.text}</a></p>}
         </div>
       ) : (
         <div className={css.chat}>

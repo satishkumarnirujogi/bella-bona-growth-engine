@@ -15,7 +15,7 @@ export type Settings = {
 const DEFAULTS: Pick<Settings, "call" | "calendar" | "linkedin"> = {
   call: { requests: true, wait_minutes: 15, from: "09:00", to: "17:00", languages: ["de-DE", "en-GB"], native_voice: false, instructions: "" },
   calendar: { lead_days: 2, working_days: 10, minutes: 60, times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"], closed: ["12-24", "12-31"] },
-  linkedin: { sender: "", page_url: "", daily_limit: 15 },
+  linkedin: { sender: "", page_url: "https://www.linkedin.com/company/bella-bona/", daily_limit: 15 }, // the page that bellabona.com links to
 };
 
 /** The settings for all cities. A city can still have its own row in core.setting, which wins. */

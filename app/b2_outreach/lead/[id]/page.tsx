@@ -4,7 +4,7 @@ import { getT } from "@/app/language/server";
 import { grounding, listPersonas, loadLead, loadSettings, pickPersona, sql } from "@/builds/b2_outreach/context";
 import { loadMessages } from "@/builds/b2_outreach/sequence";
 import { blocked } from "@/shared/do-not-contact";
-import { addressesFor, mailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
+import { addressesFor, emailFooter, mailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
 import { CallSection } from "../../call-section";
 import { channelName } from "../../channel";
 import { CompanyLink } from "../../company-link";
@@ -21,7 +21,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const t = await getT();
   const db = sql();
   const { lead, contact } = await loadLead(id, requested ? "consented" : null);
-  const [settings, personas, messages, [sequence], events, tasks, [stage], addresses] = await Promise.all([
+  const [settings, personas, messages, [sequence], events, tasks, [stage], addresses, footer] = await Promise.all([
     loadSettings(lead.campaign_id), listPersonas(), loadMessages(id),
     db<{ persona: string; role: string | null; brief: string | null; reader: string | null }[]>`
       select s.persona, s.role, s.brief, k.full_name as reader from b2_outreach.sequence s left join core.contact k on k.id = s.contact_id where s.lead_id = ${id}`,
@@ -30,7 +30,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       where e.lead_id = ${id} order by e.time desc, e.id desc limit 30`,
     db<{ id: string; title: string; due_at: Date | null }[]>`select id, title, due_at from core.task where lead_id = ${id} and done_at is null order by due_at`,
     db<{ label: string }[]>`select label from core.vocab where kind = 'stage' and key = ${lead.stage}`,
-    addressesFor(id),
+    addressesFor(id), emailFooter(id),
   ]);
   const [block] = await db`select 1 from ${blocked(db)} b where company_id = ${lead.company_id}`;
   const persona = await pickPersona(sequence?.persona, contact);
@@ -88,7 +88,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             {m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
             <div className={css.bar}>
               <EditMessage id={m.id} subject={m.subject} body={m.body} />
-              {m.channel === "phone" ? <a className="button" href="#call">{t("Go to the call")}</a> : <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={mailbox()} live={sendsToCompanies()} addresses={addresses} sender={settings.outreach.linkedin.sender}
+              {m.channel === "phone" ? <a className="button" href="#call">{t("Go to the call")}</a> : <PreviewMessage leadId={id} contact={reader} company={lead.company_name} mailbox={mailbox()} live={sendsToCompanies()} addresses={addresses} sender={settings.outreach.linkedin.sender} footer={footer}
                 message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }} />}
             </div>
           </article>

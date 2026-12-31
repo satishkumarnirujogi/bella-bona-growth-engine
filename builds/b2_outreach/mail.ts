@@ -1,7 +1,7 @@
 import "server-only";
 import nodemailer from "nodemailer";
 import { assertMayContact } from "@/shared/do-not-contact";
-import { sql } from "./context";
+import { loadLead, loadSettings, sql } from "./context";
 import { markSent } from "./sequence";
 
 /** The mailbox that sends, or null if none is set up. */
@@ -26,6 +26,24 @@ const load = async (messageId: string): Promise<Email> => {
   if (email?.channel !== "email") throw new Error("Only emails can be sent from here");
   return email;
 };
+
+/** The last line of every email: words that link to our LinkedIn page. Null if the settings name no page. */
+export type Footer = { text: string; url: string };
+export async function emailFooter(leadId: string): Promise<Footer | null> {
+  const { lead } = await loadLead(leadId);
+  const { outreach: { linkedin: { page_url: url } } } = await loadSettings(lead.campaign_id);
+  return /^https:\/\//.test(url) ? { text: lead.language.startsWith("de") ? "Bella&Bona auf LinkedIn" : "Bella&Bona on LinkedIn", url } : null;
+}
+
+const escape = (text: string) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Programs that show plain text only get the words of the last line, never the raw address. */
+export function render(body: string, footer: Footer | null): { text: string; html: string } {
+  return {
+    text: footer ? `${body}\n\n${footer.text}` : body,
+    html: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${escape(body).replace(/\r?\n/g, "<br>")}${
+      footer ? `<br><br><a href="${escape(footer.url)}">${escape(footer.text)}</a>` : ""}</div>`,
+  };
+}
 
 /** The addresses we know for this company: the person the texts greet, then the general address from its website. */
 export async function addressesFor(leadId: string): Promise<Address[]> {
@@ -63,6 +81,7 @@ export async function sendTestToOurselves(messageId: string): Promise<void> {
 async function deliver(email: Email, to: string | null, prefix: string): Promise<void> {
   const own = mailbox();
   if (!own) throw new Error("No mailbox is connected");
+  const footer = await emailFooter(email.lead_id);
   const port = email.port ?? 465;
   const transport = nodemailer.createTransport({
     host: email.host ?? "smtp.gmail.com", port, secure: port === 465, requireTLS: port !== 465,
@@ -71,7 +90,7 @@ async function deliver(email: Email, to: string | null, prefix: string): Promise
   try {
     await transport.sendMail({
       from: { name: "Bella&Bona", address: own }, to: to ?? own,
-      subject: prefix + (email.subject ?? ""), text: email.body.replaceAll("{{name}}", email.name ?? ""),
+      subject: prefix + (email.subject ?? ""), ...render(email.body.replaceAll("{{name}}", email.name ?? ""), footer),
     });
   } catch (error) {
     console.error("email not sent", error);

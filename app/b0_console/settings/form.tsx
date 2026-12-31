@@ -86,9 +86,9 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         <h2>LinkedIn</h2>
         <p>{t("LinkedIn has no connection that lets an app or a company page write to people first. A colleague sends the text from their own profile.")}</p>
         <div className={css.fields}>
-          {field("Colleague who sends on LinkedIn", "linkedin_sender", linkedin.sender)}
-          {field("Company page on LinkedIn", "linkedin_page", linkedin.page_url, { placeholder: "https://www.linkedin.com/company/" })}
-          {field("Connection requests per day", "linkedin_daily_limit", linkedin.daily_limit, { inputMode: "numeric" })}
+          {field("Colleague who sends on LinkedIn", "linkedin_sender", linkedin.sender, {}, "The name is enough. It shows in the LinkedIn preview.")}
+          {field("Company page on LinkedIn", "linkedin_page", linkedin.page_url, { placeholder: "https://www.linkedin.com/company/" }, "Every email ends with the words Bella&Bona on LinkedIn, linked to this page. Leave it empty for no link. LinkedIn texts get none.")}
+          {field("Connection requests per day", "linkedin_daily_limit", linkedin.daily_limit, { inputMode: "numeric" }, "After this many, connection notes can only be ticked off again tomorrow.")}
         </div>
       </section>
 

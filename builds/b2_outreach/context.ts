@@ -56,7 +56,7 @@ export async function loadSettings(campaignId: string) {
     call_languages: row.outreach?.call_languages ?? row.outreach?.call?.languages ?? [...new Set([row.language, "en-GB"])],
     calendar: { ...DEFAULT_CALENDAR, ...row.outreach?.calendar },
     call: { ...DEFAULT_CALL, ...row.outreach?.call },
-    linkedin: { sender: "", page_url: "", daily_limit: 15, ...row.outreach?.linkedin },
+    linkedin: { sender: "", page_url: "https://www.linkedin.com/company/bella-bona/", daily_limit: 15, ...row.outreach?.linkedin },
   };
   if (outreach.steps.length < outreach.min_steps) throw new Error("The outreach setting has fewer steps than min_steps");
   return {
