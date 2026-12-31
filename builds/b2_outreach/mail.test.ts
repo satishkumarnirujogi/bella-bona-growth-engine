@@ -10,7 +10,7 @@ process.env.SMTP_PASSWORD = "test";
 delete process.env.OUTREACH_SENDS_TO_COMPANIES;
 const owner = postgres(process.env.DATABASE_URL_OWNER ?? `postgresql://bb_owner:local@${base}`, { max: 1 });
 const { db } = await import("@/shared/db");
-const { sendEmail } = await import("./mail");
+const { emailFooter, render, sendEmail } = await import("./mail");
 const { listDecided } = await import("./overview");
 
 const run = `m${Date.now()}`;
@@ -32,6 +32,14 @@ test("an email needs approval and consent, and a failed one stays unsent", async
   const [{ id: message }] = await owner<{ id: string }[]>`
     insert into b2_outreach.message (sequence_id, step, channel, wait_days, subject, body) values (${sequence}, 1, 'email', 0, 'Test', 'Text') returning id`;
   const listed = async () => (await listDecided()).some((m) => m.id === message && m.state === "ready");
+
+  const footer = await emailFooter(lead);
+  assert.equal(footer?.text, "Bella&Bona auf LinkedIn");
+  const { text, html } = render("Eins <b>\nZwei", footer);
+  assert.equal(text, "Eins <b>\nZwei\n\nBella&Bona auf LinkedIn"); // no raw address
+  assert.match(html, /Eins &#60;b&#62;<br>Zwei<br><br><a href="https:\/\/www\.linkedin\.com\/company\/bella-bona\/">Bella&#38;Bona auf LinkedIn<\/a>/);
+  await owner`insert into core.setting (campaign_id, key, value) values (${campaign}, 'outreach', '{"linkedin":{"page_url":""}}')`;
+  assert.equal(await emailFooter(lead), null);
 
   await assert.rejects(sendEmail(message, "info@test.example"), /approved first/);
   assert.equal(await listed(), false);

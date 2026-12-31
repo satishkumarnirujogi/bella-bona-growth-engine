@@ -6,7 +6,7 @@ import { getT } from "@/app/language/server";
 import { listPending, type Pending } from "@/builds/b0_console/approvals";
 import { TIME_ZONE } from "@/builds/b0_console/companies";
 import { loadLead, loadSettings } from "@/builds/b2_outreach/context";
-import { addressesFor, mailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
+import { addressesFor, emailFooter, mailbox, sendsToCompanies } from "@/builds/b2_outreach/mail";
 import { greeted, listCallers, listDecided, loadNote, type Item } from "@/builds/b2_outreach/overview";
 import { loadMessages } from "@/builds/b2_outreach/sequence";
 import { requireStaff } from "@/shared/require-staff";
@@ -170,7 +170,7 @@ async function Decided({ t, item }: { t: T; item: Item }) {
       </div>
     );
   }
-  const [messages, addresses, { lead }] = await Promise.all([loadMessages(item.lead_id), addressesFor(item.lead_id), loadLead(item.lead_id)]);
+  const [messages, addresses, footer, { lead }] = await Promise.all([loadMessages(item.lead_id), addressesFor(item.lead_id), emailFooter(item.lead_id), loadLead(item.lead_id)]);
   const m = messages.find((message) => message.id === item.id);
   if (!m) return null;
   const { outreach } = await loadSettings(lead.campaign_id);
@@ -188,7 +188,7 @@ async function Decided({ t, item }: { t: T; item: Item }) {
     <div className={css.card} key={item.id}>
       <h3>{t("Step {n}: {channel}", { n: m.step, channel: channelName(t, m.channel) })}</h3>
       {item.state === "changes" && m.note && <p>{t("Reviewer: {note}", { note: m.note })}</p>}
-      <SendMessage leadId={item.lead_id} contact={names.message} company={item.company_name} mailbox={mailbox()} live={sendsToCompanies()} sender={outreach.linkedin.sender} addresses={addresses}
+      <SendMessage leadId={item.lead_id} contact={names.message} company={item.company_name} mailbox={mailbox()} live={sendsToCompanies()} sender={outreach.linkedin.sender} addresses={addresses} footer={footer}
         message={{ id: m.id, step: m.step, channel: m.channel, subject: m.subject, body: m.body, status: m.status, sent: m.simulated_sent_at !== null }}>
         {!m.simulated_sent_at && <EditMessage id={m.id} subject={m.subject} body={m.body} />}
       </SendMessage>
