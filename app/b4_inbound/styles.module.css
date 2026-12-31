@@ -1,25 +1,41 @@
 .site {
-  --ink: #16241c; --soft: #4c5b52; --ground: #eaf1e8; --panel: #ffffff; --line: #c9d6cb;
-  --free: #2f9a63; --taxed: #f3b229;
+  /* The colours and the font of bellabona.com (app/DESIGN.md) */
+  --ink: #043020; --soft: #4f6157; --ground: #f9ffe9; --panel: #ffffff; --line: #d9e3cd;
+  --free: #2f9a63; --taxed: #feaccf; --main: #024930; --lime: #e5ffa6;
   color-scheme: light; min-height: 100vh; background: var(--ground); color: var(--ink);
-  font-family: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  font-family: "Figtree Variable", system-ui, sans-serif;
 }
 .site a { color: inherit; text-underline-offset: 0.2em; }
 .site :focus-visible { outline: 3px solid var(--free); outline-offset: 2px; }
-.site h1 { font-size: clamp(2rem, 5.5vw, 3.5rem); line-height: 1.05; letter-spacing: -0.025em; margin: 0; max-width: 18ch; text-wrap: balance; }
-.site h2 { font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
+.site h1 { font-size: clamp(2rem, 5.5vw, 3.5rem); line-height: 1.05; letter-spacing: -0.025em; font-weight: 500; margin: 0; max-width: 18ch; text-wrap: balance; }
+.site h2 { font-weight: 500; font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
 .site dl, .site dd { margin: 0; }
 
-.page { max-width: 70rem; padding: 1.25rem clamp(1rem, 4vw, 2.5rem) 3rem; }
-.top, .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; color: var(--soft); font-size: 0.9rem; }
-.top { margin-bottom: clamp(1.5rem, 5vw, 3.5rem); }
+.page { max-width: none; padding: 0; }
+.top, .hero, .body { padding-inline: max(clamp(1rem, 4vw, 2.5rem), calc(50% - 32.5rem)); }
+.body { padding-block: clamp(1.75rem, 4vw, 3rem) 3rem; }
+.hero { position: relative; overflow: hidden; min-height: 27.5rem; padding-block: 3.5rem 3rem; background: var(--main); color: #fff; }
+.hero > :not(.food) { position: relative; z-index: 1; }
+.eyebrow { margin: 0 0 0.75rem; color: var(--lime); }
+.food img { position: absolute; width: 18.5rem; height: auto; border-radius: 50%; box-shadow: 0 1.5rem 2.5rem rgb(0 0 0 / 0.35); }
+.food { position: absolute; inset: 0 max(0rem, calc(50% - 35rem)) 0 auto; width: 34rem; }
+.food img:nth-child(1) { right: 4rem; top: 1.75rem; }
+.food img:nth-child(2) { right: 15.75rem; top: 14.25rem; }
+.food img:nth-child(3) { right: -3rem; top: 17.25rem; }
+.top, .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 2rem; font-size: 0.9rem; }
+/* As on bellabona.com: the word mark in dark green on a white bar. The line beside it says who does not run this page. */
+.top { align-items: center; gap: 0.6rem 1.25rem; padding-block: 1.1rem; background: #fff; }
+.logo { display: block; width: 9.2rem; height: auto; }
+.top p { flex: 1 1 14rem; padding-left: 1.25rem; border-left: 1px solid var(--line); color: var(--soft); }
+.top nav [aria-current] { background: var(--lime); color: var(--ink); }
+.foot { color: var(--soft); }
 .top p, .foot p { margin: 0; }
 .foot { margin-top: 2.5rem; font-size: 0.8rem; }
-.intro { font-size: 1.15rem; max-width: 40rem; margin: 1rem 0 2rem; }
+.intro { font-size: 1.15rem; max-width: 32rem; margin: 1rem 0 0; }
 
 .calculator { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
 .inputs { display: grid; gap: 1.75rem; padding-top: 1.5rem; position: sticky; top: 0; }
-.result { background: var(--panel); border-radius: 1rem; padding: clamp(1.1rem, 3vw, 2rem); }
+.result { background: var(--panel); border: 1px solid var(--line); border-radius: 1.5rem; padding: clamp(1.1rem, 3vw, 2rem); }
 
 .field { display: grid; gap: 0.35rem; font-weight: 600; align-content: end; }
 .field small { font-weight: 400; color: var(--soft); }
@@ -85,7 +101,9 @@
 .assumptions ul { max-width: 46rem; padding-left: 1.2rem; margin: 0.25rem 0; }
 .assumptions p { display: grid; gap: 0.25rem; font-size: 0.9rem; }
 
-.formSection { background: var(--ink); color: #fff; border-radius: 1rem; padding: clamp(1.25rem, 4vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 1.5rem clamp(1.5rem, 4vw, 3rem); }
+.plate { position: absolute; left: -5rem; bottom: -6rem; width: 21rem; height: auto; border-radius: 50%; opacity: 0.4; }
+.formSection > :not(.plate) { position: relative; }
+.formSection { position: relative; overflow: hidden; background: var(--main); color: #fff; border-radius: 1.5rem; padding: clamp(1.25rem, 4vw, 2.5rem); display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 1.5rem clamp(1.5rem, 4vw, 3rem); }
 .formSection p { margin: 0.75rem 0; }
 .formSection form { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 .formSection .notice, .formSection small { color: #c4d3c8; }
@@ -94,18 +112,21 @@
 .consents { display: grid; gap: 0.6rem; margin-top: 0.25rem; }
 .consents label { display: grid; grid-template-columns: auto 1fr; gap: 0.7rem; cursor: pointer; }
 .consents input { width: 1.25rem; height: 1.25rem; margin: 0.15rem 0 0; accent-color: var(--free); }
-.formSection .error { background: var(--taxed); color: var(--ink); padding: 0.6rem 0.8rem; border-radius: 0.5rem; margin: 0; }
+.formSection .error { background: #ffeed6; color: var(--ink); padding: 0.6rem 0.8rem; border-radius: 0.5rem; margin: 0; }
 .trap { position: absolute; left: -9999px; }
 .primary {
-  display: inline-block; justify-self: start; font: inherit; font-weight: 700; padding: 0.8rem 1.5rem; border: 0; border-radius: 0.5rem;
-  background: var(--taxed); color: var(--ink) !important; text-decoration: none; cursor: pointer;
+  display: inline-block; justify-self: start; font: inherit; font-weight: 700; padding: 0.8rem 1.6rem; border: 0; border-radius: 999px;
+  background: var(--main); color: #fff !important; transition: background 0.2s; text-decoration: none; cursor: pointer;
 }
+.primary:hover { background: #0a5b3d; }
+.formSection .primary { background: var(--lime); color: var(--ink) !important; }
+.formSection .primary:hover { background: #fff; }
 .primary:disabled { opacity: 0.6; cursor: progress; }
 
 .memo, .inbox { max-width: 50rem; margin: 0 auto; padding: 2.5rem clamp(1rem, 4vw, 3rem); background: var(--panel); min-height: 100vh; }
 .inbox { max-width: none; font-size: 0.95rem; }
 /* The inbox is a staff page, so it takes the staff look (app/DESIGN.md) instead of the calculator's. */
-.site:has(> .inbox) { background: none; font-family: "Figtree Variable", system-ui, sans-serif; --ink: #141414; --soft: #5f6b64; --line: #e2e5e2; }
+.site:has(> .inbox) { background: none; --ink: #141414; --soft: #5f6b64; --line: #e2e5e2; }
 .memo h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); max-width: none; margin-bottom: 1.25rem; }
 .memo h2 { font-size: 1.15rem; margin: 1.75rem 0 0.4rem; }
 .memo ul, .memo ol { padding-left: 1.2rem; margin: 0; }
@@ -121,7 +142,7 @@
 .print { float: right; margin-left: 1rem; }
 /* The second choice beside .primary, for links and for opening a section */
 .secondary, .assumptions > summary {
-  display: inline-block; padding: 0.6rem 1.1rem; border: 1px solid var(--ink); border-radius: 0.5rem; background: var(--panel);
+  display: inline-block; padding: 0.6rem 1.1rem; border: 1px solid var(--ink); border-radius: 999px; background: var(--panel);
   color: var(--ink); font-weight: 600; text-decoration: none; cursor: pointer;
 }
 .secondary:hover, .assumptions > summary:hover { background: var(--ink); }
@@ -133,9 +154,22 @@
 .inbox td { vertical-align: top; }
 .inbox td:not(:first-child) { min-width: 12rem; }
 
+/* Too narrow for food beside the headline: the bowls go below it in a row. */
+@media (max-width: 72rem) {
+  .hero { min-height: 0; padding-bottom: 10.5rem; }
+  .food { inset: auto 0 0; width: auto; height: 9rem; }
+  .food img { width: 11rem; }
+  .food img:nth-child(1) { left: calc(50% - 13.7rem); right: auto; top: 1rem; }
+  .food img:nth-child(2) { left: calc(50% - 5.5rem); right: auto; top: 0; }
+  .food img:nth-child(3) { right: calc(50% - 13.7rem); top: 1rem; }
+}
 @media (max-width: 48rem) {
   .calculator, .formSection, .columns { grid-template-columns: minmax(0, 1fr); }
   .inputs { padding-top: 0; position: static; }
+  .plate { display: none; }
+  .logo { width: 7.5rem; margin-right: auto; }
+  .top p { order: 1; flex-basis: 100%; padding: 0; border: 0; }
+  .hero { padding-top: 1.75rem; }
   /* On a phone the result sits below the inputs, so the monthly cost stays in view while someone moves the sliders. */
   .live { display: block; position: sticky; bottom: 0.5rem; z-index: 1; margin: 0; padding: 0.7rem 1rem; border-radius: 0.75rem; background: var(--ink); color: #fff; }
   .live strong { font-size: 1.35rem; }

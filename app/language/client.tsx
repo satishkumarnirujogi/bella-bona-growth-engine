@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useTransition, type ReactNode } from "react";
-import { COOKIE, LANGUAGES, translator, type Lang } from "./index";
+import { COOKIE, LANGUAGE_NAMES, LANGUAGES, translator, type Lang } from "./index";
 
 const Current = createContext<Lang>("en");
 export const LanguageProvider = ({ lang, children }: { lang: Lang; children: ReactNode }) => <Current value={lang}>{children}</Current>;
@@ -23,7 +23,7 @@ export function LanguageSwitch() {
   return (
     <div className="segments" role="group" aria-label="Sprache / Language">
       {(Object.keys(LANGUAGES) as Lang[]).map((key) => (
-        <button key={key} type="button" lang={key} aria-pressed={key === lang} disabled={busy} onClick={() => pick(key)}>{LANGUAGES[key]}</button>
+        <button key={key} type="button" lang={key} title={LANGUAGE_NAMES[key]} aria-pressed={key === lang} disabled={busy} onClick={() => pick(key)}>{LANGUAGES[key]}</button>
       ))}
     </div>
   );
