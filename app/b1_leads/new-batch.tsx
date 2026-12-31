@@ -94,7 +94,7 @@ export function NewBatch({ campaign, city, cities, sources, terms: standard, ind
       {!adding && source.kind === "web" && (
         <details className={styles.terms}>
           <summary className="button small">{t("Search terms ({n} of {all} on)", { n: terms.filter((x) => x.on).length, all: terms.length })}</summary>
-          <p className={styles.muted}>{t("{city} is the city and {year} this year. {industry} searches once for each of {n} industries, {town} once for each nearby town.", { n: industries })}</p>
+          <p className={styles.muted}>{t("{city} is the city and {year} this year, or last year until the end of March. {industry} searches once for each of {n} industries, {town} once for each nearby town.", { n: industries })}</p>
           <ul>{terms.map((x) => (
             <li key={x.id}>
               <input type="checkbox" checked={x.on} aria-label={t("Use this search term")} onChange={(e) => edit(x.id, { on: e.target.checked })} />
@@ -107,7 +107,7 @@ export function NewBatch({ campaign, city, cities, sources, terms: standard, ind
 
       <p className={styles.muted}>
         {t("Companies you already have are skipped.")}{" "}
-        {place === city && waiting > 0 && t("{n} companies found earlier are still waiting to be checked. Standard searches only run when too few are waiting, your own keywords and terms always run first.", { n: waiting })}{" "}
+        {place === city && waiting > 0 && t("{n} companies found earlier are still waiting to be checked. Your own keywords and terms always run first, then searches for news until enough new companies are found. The other standard searches only run when too few are waiting.", { n: waiting })}{" "}
         {t("Checking one company takes up to about {n} credits.", { n: perCompany })}{" "}
         {left !== null && t("Your Firecrawl account has {n} left.", { n: t.number(left) })}
       </p>

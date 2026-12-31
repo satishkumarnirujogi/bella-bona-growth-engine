@@ -117,4 +117,4 @@ export async function batchSearches(sql: Sql, batch: Batch) {
 }
 
 export const standardTerms = async (sql: Sql, language = "de-DE"): Promise<string[]> =>
-  (await sql`select template from b1_leads.search_term where active and kind = 'web' and language = ${language} order by signal_type nulls last, template`).map((t) => t.template);
+  (await sql`select template from b1_leads.search_term where active and kind = 'web' and language = ${language} order by runs_first desc, signal_type nulls last, template`).map((t) => t.template);
