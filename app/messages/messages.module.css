@@ -1,5 +1,6 @@
 .page { max-width: 90rem; }
-.tabs { composes: segments from global; margin-bottom: 1.25rem; }
+.kinds { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.25rem; }
+.tabs { composes: segments from global; }
 .tabs span { opacity: 0.7; }
 .columns { display: grid; grid-template-columns: 19rem minmax(0, 1fr) 18rem; gap: 1.5rem; align-items: start; }
 .list { position: sticky; top: 1rem; max-height: calc(100dvh - 2rem); overflow-y: auto; padding: 0.15rem; }
@@ -30,6 +31,9 @@
 .card dt { margin-top: 0.7rem; font-size: 0.85rem; color: var(--muted); }
 .card dt::first-letter { text-transform: uppercase; }
 .card dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 42rem; }
+.ad { display: flex; flex-wrap: wrap; gap: 1.2rem; align-items: flex-start; }
+.ad > div { flex: 1; min-width: min(100%, 15rem); }
+.ad p:first-child { margin-top: 0; }
 .text { white-space: pre-wrap; max-width: 42rem; }
 .side { display: grid; gap: 1rem; }
 .side > * { margin: 0; }

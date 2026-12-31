@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getT } from "@/app/language/server";
 import { listPending } from "@/builds/b0_console/approvals";
+import { isAd, waitingAds } from "./messages/ads";
 import { TIME_ZONE } from "@/builds/b0_console/companies";
 import { listCalls, listDue } from "@/builds/b0_console/today";
 import { BUILDS, db, type Build } from "@/shared/db";
@@ -46,11 +47,13 @@ async function Status() {
 /** What a person has to do. The app itself never contacts anyone. */
 async function Work() {
   const t = await getT();
-  const [{ groups }, calls, allDue] = await Promise.all([listPending(), listCalls(), listDue()]);
+  const [{ groups: all }, calls, allDue] = await Promise.all([listPending(), listCalls(), listDue()]);
+  const groups = all.filter((g) => !isAd(g.items[0]));
+  const ads = (await waitingAds(all)).length;
   // The lead magnet also saves a task for each call request, which would show the same call twice.
   const due = allDue.filter((d) => !(d.title.endsWith("(agreed to a call)") && calls.some((c) => c.lead_id === d.lead_id)));
   const drafts = groups.reduce((sum, g) => sum + g.items.length, 0);
-  const total = drafts + calls.length + due.length;
+  const total = drafts + ads + calls.length + due.length;
   const show = (date: Date) => t.date(date, { timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const never = <span className={css.never}>{t("Do not contact")}</span>;
   return (
@@ -94,6 +97,12 @@ async function Work() {
             );
           })}</ul>
           {groups.length > SHOWN && <p><Link className="button" href="/messages">{t("See all {n} companies", { n: groups.length })}</Link></p>}
+        </section>
+      )}
+      {ads > 0 && (
+        <section className={css.panel}>
+          <h2>{t("Ads to review")} <span>{ads}</span></h2>
+          <p><Link className="button" href="/messages?view=ads">{t("Review")}</Link></p>
         </section>
       )}
     </>
