@@ -30,7 +30,7 @@ jobs:
           docker exec pg chmod 644 backup.dump
           gpg --batch --symmetric --cipher-algo AES256 --passphrase-fd 3 --output backup.dump.gpg backup.dump 3<<<"$BACKUP_PASSPHRASE"
       - if: steps.ready.outputs.yes
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: database-${{ github.run_id }}
           path: backup.dump.gpg
