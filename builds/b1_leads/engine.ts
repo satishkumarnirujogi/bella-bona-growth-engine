@@ -7,14 +7,15 @@ import { LimitReached, Meter, ProviderError, type JobAd, type Providers } from "
 import { score, vague, type Icp, type Weights } from "./scoring";
 
 type Campaign = { id: string; key: string; city: string; country: string; language: string; config: Record<string, any> };
-type Term = { kind: string; template: string; signal_type: string | null };
+type Term = { kind: string; template: string; signal_type: string | null; runs_first: boolean };
 type Vocab = { kind: string; key: string; label: string; config: Record<string, any> };
 type Ad = JobAd & { type: string };
 type Candidate = { id: string; name: string; domain: string | null; job_ads: Ad[]; found_at: string | null; article: string | null; inbound?: Inbound };
 /** Set when the company came to us through the public form: which row it already has, and how many people it says work on site. */
 type Inbound = { company: string; headcount: number | null };
-/** `own` marks a search the user asked for: it always runs. The standard ones run only while too few companies are waiting. */
-type Task = { kind: "web" | "job" | "database"; query: string; signalType: string | null; own?: boolean; source?: string };
+/** `own` marks a search the user asked for: it always runs. `first` marks one for news: it runs until this batch has found enough new names.
+ *  The others run only while too few companies are waiting. */
+type Task = { kind: "web" | "job" | "database"; query: string; signalType: string | null; own?: boolean; first?: boolean; source?: string };
 type Cursor = { tasks: Task[]; next: number; maxCompanies: number; targetLeads: number | null; credits: number | null; again?: string[] };
 type Fact = { key: string; value: any; confidence: number; estimate?: boolean; url?: string; note?: string };
 type Source = { url: string; text: string; own: boolean };
@@ -55,18 +56,21 @@ async function setting<T>(sql: Sql, campaign: string, key: string): Promise<T> {
 }
 
 const readTerms = (sql: Sql, language: string) =>
-  sql<Term[]>`select kind, template, signal_type from b1_leads.search_term where active and language = ${language} order by kind, template`;
+  sql<Term[]>`select kind, template, signal_type, runs_first from b1_leads.search_term where active and language = ${language} order by kind, template`;
 
 const openRun = async (sql: Sql, campaign: string): Promise<string | undefined> =>
   (await sql`select id from core.run where campaign_id = ${campaign} and build = 'b1_leads' and kind in ('find_leads','check_again')
     and status = 'running' order by started_at desc limit 1`)[0]?.id;
 
+/** In January there is hardly any news about the new year yet, so until the end of March the last year is searched. */
+export const newsYear = (day = today()) => String(Number(day.slice(0, 4)) - Number(day.slice(5, 7) <= "03"));
+
 /** The searches that a list of terms stands for. */
-export function expandTerms(terms: { template: string; signal_type: string | null; own?: boolean }[], campaign: { city: string; config: Record<string, any> }, industries: string[]): Task[] {
+export function expandTerms(terms: { template: string; signal_type: string | null; own?: boolean; first?: boolean }[], campaign: { city: string; config: Record<string, any> }, industries: string[]): Task[] {
   return terms.flatMap((t) => {
     const towns: string[] = t.template.includes("{town}") ? campaign.config.nearby_towns ?? [] : [""];
     return (t.template.includes("{industry}") ? industries : [""]).flatMap((industry) => towns.map((town): Task => ({
-      kind: "web", query: fill(t.template, { city: campaign.city, industry, town, year: today().slice(0, 4) }).trim(), signalType: t.signal_type, own: t.own,
+      kind: "web", query: fill(t.template, { city: campaign.city, industry, town, year: newsYear() }).trim(), signalType: t.signal_type, own: t.own, first: t.first,
     })));
   });
 }
@@ -98,11 +102,16 @@ export async function startRun(sql: Sql, key: string, input: BatchInput = {}): P
     const standard = await readTerms(sql, campaign.language);
     if (!standard.length) throw new Error(`No search terms for ${campaign.language}: add rows to b1_leads.search_term`);
     const icp = await setting<Icp>(sql, campaign.id, "icp");
-    const known = new Map(standard.filter((t) => t.kind === "web").map((t) => [t.template, t.signal_type]));
-    const terms = (input.terms ?? [...known.keys()]).map((template) => ({ template, signal_type: known.get(template) ?? null, own: !known.has(template) }));
+    const known = new Map(standard.filter((t) => t.kind === "web").map((t) => [t.template, t]));
+    const terms = (input.terms ?? [...known.keys()]).map((template) => ({ template, signal_type: known.get(template)?.signal_type ?? null, own: !known.has(template), first: known.get(template)?.runs_first ?? false }));
+    // The same search again finds the same companies, so the one not used for longest goes first.
+    const used = new Map((await sql`select t.task->>'query' as query, max(r.started_at)::text as at from core.run r, jsonb_array_elements(r.cursor->'tasks') with ordinality t(task, n)
+      where r.campaign_id = ${campaign.id} and r.build = 'b1_leads' and jsonb_typeof(r.cursor->'tasks') = 'array' and t.n <= (r.cursor->>'next')::int group by 1`).map((u) => [u.query as string, u.at as string]));
+    const rank = (t: Task) => (t.own ? 0 : t.first ? 1 : 2);
     tasks = [
       ...keywords.map((k): Task => ({ kind: "web", query: `${campaign.city} Unternehmen ${k} Mitarbeiter`, signalType: null, own: true })),
-      ...expandTerms(terms, campaign, await industryWords(sql, campaign.language, icp.industries)).sort((a, b) => Number(b.own) - Number(a.own)),
+      ...expandTerms(terms, campaign, await industryWords(sql, campaign.language, icp.industries))
+        .sort((a, b) => rank(a) - rank(b) || (used.get(a.query) ?? "").localeCompare(used.get(b.query) ?? "")),
     ];
     if (!input.terms) tasks.push(...standard.filter((t) => t.kind === "job").map((t): Task => ({ kind: "job", query: t.template, signalType: t.signal_type })));
   }
@@ -278,9 +287,9 @@ async function discoverStep(ctx: Context, cursor: Cursor): Promise<Progress | nu
   const task = cursor.tasks[cursor.next];
   if (cursor.credits !== null) {
     // Finding names must leave enough credits to check them, and standard searches stop once enough names are waiting.
-    const [{ waiting }] = await sql`select count(*)::int as waiting from b1_leads.candidate where campaign_id = ${ctx.campaign.id} and status = 'new'`;
+    const [{ waiting, fresh }] = await sql`select count(*)::int as waiting, count(*) filter (where found_run_id = ${ctx.run})::int as fresh from b1_leads.candidate where campaign_id = ${ctx.campaign.id} and status = 'new'`;
     const spentHalf = task.kind !== "database" && ctx.meter.remaining < cursor.credits / 2;
-    if (spentHalf || (!task.own && waiting >= cursor.maxCompanies * 3)) {
+    if (spentHalf || (!task.own && (task.first ? fresh : waiting) >= cursor.maxCompanies * 3)) {
       await sql`update core.run set cursor = jsonb_set(cursor, '{tasks}', ${sql.json(cursor.tasks.slice(0, cursor.next))}) where id = ${ctx.run}`;
       return null;
     }
@@ -400,7 +409,7 @@ async function enrichStep(ctx: Context, cursor: Cursor): Promise<Progress | null
   // Only start on companies that the credits left can pay for.
   const room = Math.min(PARALLEL, cursor.maxCompanies - seen, Math.floor(ctx.meter.remaining / CREDITS_PER_COMPANY));
   if (room <= 0 || (cursor.targetLeads !== null && qualified >= cursor.targetLeads)) return null;
-  const own = cursor.tasks.some((t) => t.own) || !cursor.tasks.length;
+  const own = cursor.tasks.some((t) => t.own || t.first) || !cursor.tasks.length;
   // Likely fits first, then companies in the news or with a matching job ad, then those named most often.
   const batch = await sql<Candidate[]>`
     update b1_leads.candidate set status = 'working', run_id = ${ctx.run}, updated_at = now() where id in (

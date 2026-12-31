@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { leadsCsv } from "./csv";
 import { campaignOf, cityConfig, cityLabels, listBatches, addList, listSources, removeList, replaceList } from "./batches";
 import { connect, disconnect, seal, unseal } from "./connections";
-import { checkInbound, endRun, INBOUND, rescore, startCheckAgain, startRun, step } from "./engine";
+import { newsYear, checkInbound, endRun, INBOUND, rescore, startCheckAgain, startRun, step } from "./engine";
 import { companyKey, findAddress, generalEmail, htmlToPage, linkedinPage, names, numbersIn, quoted } from "./evidence";
 import { disallowed, isPrivate, LimitReached, Meter, ProviderError, type Providers } from "./providers";
 import { score } from "./scoring";
@@ -204,6 +204,36 @@ test("credits: a batch never goes over its limit and leaves the rest waiting", a
   assert.deepEqual(cursor.tasks.map((t: any) => t.query)[0], "Teststadt Unternehmen software Mitarbeiter");
   const [{ n }] = await sql`select count(*)::int as n from b1_leads.candidate c join core.campaign k on k.id = c.campaign_id where k.key = ${key} and status = 'working'`;
   assert.equal(n, 0);
+});
+
+test("searches for news run first, and the next batch takes the ones not used yet", async () => {
+  assert.deepEqual([newsYear("2027-01-01"), newsYear("2027-03-31"), newsYear("2027-04-01")], ["2026", "2026", "2027"]);
+  const key = `order-${Date.now()}`, city = "Teststadt";
+  await consoleSql`insert into core.campaign (key, city) values (${key}, ${city})`;
+  const start = async () => {
+    const id = await startRun(sql, key, { companies: 1, credits: 100, keywords: "software" });
+    return { id, tasks: (await sql`select cursor from core.run where id = ${id}`)[0].cursor.tasks as { query: string; own?: boolean; first?: boolean }[] };
+  };
+  const one = await start();
+  const groups = one.tasks.filter((t: any) => t.kind === "web").map((t) => (t.own ? 0 : t.first ? 1 : 2));
+  assert.deepEqual(groups, [...groups].sort());
+  assert.ok(groups.filter((g) => g === 1).length >= 8 && one.tasks[0].query.includes("software"));
+  // Pretend that the keyword and the first two news searches were sent.
+  await sql`update core.run set status = 'done', cursor = jsonb_set(cursor, '{next}', '3') where id = ${one.id}`;
+  const two = await start();
+  assert.equal(two.tasks[1].query, one.tasks[3].query);
+  const news = two.tasks.filter((t) => t.first).map((t) => t.query);
+  assert.deepEqual(news.slice(-2), one.tasks.slice(1, 3).map((t) => t.query));
+  await endRun(sql, key);
+
+  // Enough companies wait already, so only the news searches run, and they stop once there are enough new names.
+  const [{ id: campaign }] = await sql`select id from core.campaign where key = ${key}`;
+  for (const n of [1, 2, 3, 4]) await sql`insert into b1_leads.candidate (campaign_id, key, name, found_at, priority) values (${campaign}, ${`waiting ${n}`}, ${`Waiting ${n}`}, 'test', 1)`;
+  const three = await start();
+  for (let i = 0; i < 40; i++) if ((await step(sql, three.id, () => fakes(city))).phase !== "find") break;
+  const [{ cursor }] = await sql`select cursor from core.run where id = ${three.id}`;
+  assert.ok(cursor.tasks.length > 1 && cursor.tasks.every((t: any) => t.own || t.first), JSON.stringify(cursor.tasks));
+  await endRun(sql, key);
 });
 
 test("a file and a database add only new companies, matched by website first", async () => {
