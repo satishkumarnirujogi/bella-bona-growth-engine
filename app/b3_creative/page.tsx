@@ -6,7 +6,7 @@ import { FORMATS, listCampaigns, loadContext } from "@/builds/b3_creative/config
 import { listAds, totals } from "@/builds/b3_creative/gallery";
 import { LAYOUTS } from "@/builds/b3_creative/layouts";
 import { design } from "./designs";
-import { AddAngle, Delete, LoadAds, Maker, Results } from "./controls";
+import { AddAngle, Caption, LoadAds, Maker, Restore, Results } from "./controls";
 import { lineUp, Media, pictureOf } from "./media";
 import css from "./creative.module.css";
 
@@ -82,7 +82,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
                   {ad.approval === "approved" && `, ${t("approved")}`}{ad.approval === "rejected" && `, ${t("rejected by a person")}`}
                 </p>
                 {ad.inspired_by && <p>{t("Varies a")} <Link href={`/b3_creative/${ad.inspired_by}`}>{t("winner")}</Link></p>}
-                <Delete adKey={ad.key} name={ad.hook} hidden={false} />
+                <Caption adKey={ad.key} name={ad.hook} hidden={false} text={ad.copy.primary_text} headline={ad.copy.headline} button={ad.copy.cta} approved={ad.approval === "approved"} />
               </div>
             </article>
           ))}
@@ -90,7 +90,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
         {deleted.length > 0 && <details className={css.deleted}>
           <summary className="button small">{t("Deleted ads ({n})", { n: deleted.length })}</summary>
           <ul>{deleted.map((ad) => (
-            <li key={ad.key}>{pictureOf(ad) && <img src={pictureOf(ad)} alt="" loading="lazy" />}<Link href={`/b3_creative/${ad.key}`}>{ad.hook}</Link><Delete adKey={ad.key} name={ad.hook} hidden /></li>
+            <li key={ad.key}>{pictureOf(ad) && <img src={pictureOf(ad)} alt="" loading="lazy" />}<Link href={`/b3_creative/${ad.key}`}>{ad.hook}</Link><Restore adKey={ad.key} name={ad.hook} /></li>
           ))}</ul>
         </details>}
       </section>

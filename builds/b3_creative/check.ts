@@ -1,4 +1,7 @@
 // Text rules that need no AI. Pure functions, tested in engine.test.ts.
+/** Longest text above and below an ad, in characters. */
+export const CAPTION = { text: 260, headline: 45 };
+
 export type Check = { check: string; passed: boolean; reason: string };
 
 /** Every number in a text, written the same way: "7,90 €" and "7.90" both give "7.90". */

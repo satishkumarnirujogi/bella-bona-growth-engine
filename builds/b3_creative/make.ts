@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { files } from "@/shared/files";
 import { assemble, Studio, type Made } from "./assemble";
-import { checkLengths, checkText, type Check } from "./check";
+import { CAPTION, checkLengths, checkText, type Check } from "./check";
 import { brandFacts, loadContext, sql, type Context } from "./config";
 import { LAYOUTS } from "./layouts";
 import { isAboutPictures, isAboutWords, PHOTO, review } from "./review";
@@ -25,7 +25,7 @@ export function checkCopy(ctx: Context, brief: Brief, copy: Copy, layoutKey: str
   return [
     ...checkText([brief.hook, ...wordsOf(copy)], brandFacts(ctx), ctx.kit.allowed_numbers),
     checkLengths([
-      { name: "primary_text", text: copy.primary_text, max: 260 }, { name: "headline", text: copy.headline, max: 45 },
+      { name: "primary_text", text: copy.primary_text, max: CAPTION.text }, { name: "headline", text: copy.headline, max: CAPTION.headline },
       ...(showsCard ? [{ name: "card.title", text: copy.card.title, max: layout.titleMax + 8 }] : []),
       ...copy.slides.flatMap((s, i) => [{ name: `slide ${i + 1} title`, text: s.title, max: 46 }, { name: `slide ${i + 1} text`, text: s.text, max: 160 }]),
       ...(brief.format === "video" ? [{ name: "all scenes together", text: copy.scenes.map((s) => s.voice).join(" "), max: 330 }] : []),
