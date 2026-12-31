@@ -96,6 +96,10 @@ function photo(s: Scene) {
   );
 }
 
+/** Size of the photo where it has its own window, or nothing where it fills the ad. */
+export const panelPhoto = ({ w, h, variant }: Pick<Scene, "w" | "h" | "variant">) =>
+  variant % 2 === 1 ? { width: w - 128, height: Math.round(h * 0.59 - 262) } : null;
+
 /** Words on colour, photo below. */
 function panel(s: Scene, size: number) {
   const p = palette(s);
@@ -305,7 +309,8 @@ export function overlay(s: Scene, hook: string | null) {
   const tall = s.h / s.w > 1.5; // apps cover the top and bottom of a vertical film
   return (
     <Box style={{ width: s.w, height: s.h, flexDirection: "column", justifyContent: "space-between", fontFamily: "Figtree", color: c.white, padding: `${tall ? 250 : 56}px 64px ${tall ? 330 : 36}px`,
-      backgroundImage: hook ? "linear-gradient(180deg, rgba(10,22,16,0.8) 0%, rgba(10,22,16,0.45) 32%, rgba(10,22,16,0) 52%)" : "linear-gradient(180deg, rgba(10,22,16,0) 80%, rgba(10,22,16,0.5) 100%)" }}>
+      // The label at the bottom must stay readable on a pale table too.
+      backgroundImage: hook ? "linear-gradient(180deg, rgba(10,22,16,0.8) 0%, rgba(10,22,16,0.45) 32%, rgba(10,22,16,0) 52%, rgba(10,22,16,0) 66%, rgba(10,22,16,0.62) 82%, rgba(10,22,16,0.7) 100%)" : "linear-gradient(180deg, rgba(10,22,16,0) 66%, rgba(10,22,16,0.62) 82%, rgba(10,22,16,0.7) 100%)" }}>
       <Box data-box style={{ height: s.h * 0.3 }}>
         {hook && <Box data-fit style={{ width: s.w - 128, alignSelf: "flex-start", fontSize: 88 * s.scale, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2, flexShrink: 0 }}>{hook}</Box>}
       </Box>

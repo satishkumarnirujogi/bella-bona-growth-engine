@@ -26,10 +26,10 @@ export type Kit = {
   batch: { max: number; limit: number; types: number }; // ads the page starts with as maximum, ads nobody can go above, types of ads per batch
   cost_usd: Record<Format, number>; // what one ad cost on average, for the estimate before a batch
 };
-/** Used until the kit has its own values. Costs were measured on the first batch (2026-12-27). */
+/** Used until the kit has its own values. Costs were measured with Nano Banana 3 (2026-12-31), for audio worked out from its parts. */
 const KIT_DEFAULTS: Pick<Kit, "batch" | "cost_usd"> = {
   batch: { max: 30, limit: 40, types: 10 },
-  cost_usd: { static: 0.02, carousel: 0.05, video: 0.17, audio: 0.035 },
+  cost_usd: { static: 0.07, carousel: 0.15, video: 0.37, audio: 0.09 },
 };
 export type Campaign = { id: string; key: string; city: string; language: string };
 export type Angle = {

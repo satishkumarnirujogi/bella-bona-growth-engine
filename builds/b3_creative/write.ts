@@ -46,6 +46,8 @@ ${kit.claims.map((c) => `- ${c}`).join("\n")}
 
 Never: ${(brand.forbidden as string[]).join("; ")}; ratings; studies; guarantees; superlatives; "free"; invented figures. Use a number only if it appears above, or 12:30 for lunchtime. Write prices like 7,90 € in German.
 People in your scenes are roles ("Buchhaltung"), never names. Never mock a group of people or a diet.
+Rules for every photo you describe: ${kit.image_style}
+The look of an angle is an idea. Where it breaks a photo rule, the rule wins.
 Always write the name as Bella&Bona. Good ads here are specific, observed from real office life, and funny because they are true. No puns that need explaining.`;
 }
 
@@ -71,7 +73,7 @@ ${used.length ? `\nAlready used, do not repeat:\n${used.map((h) => `- ${h}`).joi
 function formatGuide(angle: Angle, format: Format): string {
   const layout = LAYOUTS[angle.layout];
   const card = `card: ${layout.guide} title at most ${layout.titleMax} characters. ${layout.items[1] ? `${layout.items[0]} to ${layout.items[1]} items.` : ""}`;
-  const photo = "photo: in English, what one photo shows: subject, setting, light, where the empty calm area is (upper third). No text in the picture.";
+  const photo = "photo: in English, one short plain sentence: the subject, where it stands, the light. It must keep to the photo rules above.";
   const none = (...fields: string[]) => `Leave empty: ${fields.join(", ")}.`;
   switch (format) {
     case "static":
@@ -87,8 +89,8 @@ slides: exactly 3. Each has a title (at most 38 characters) and text (at most 13
 ${none("scenes", "motion", "lines")}`;
     case "video":
       return `A film of about 15 seconds with a voice-over that is also shown as subtitles. It works without sound too.
-scenes: exactly 4. voice: one or two short spoken sentences, at most 85 characters each, 260 characters in total. The first is or paraphrases the hook. The last says what Bella&Bona does and is not a slogan. photo: in English, what the scene shows, each different, vertical, subject in the middle third.${layout.image ? "" : ' In the second scene we show the card, so its photo is "".'}
-motion: in English, one simple camera move and one small natural movement in the first scene. Nothing appears or changes shape.
+scenes: exactly 4. voice: one or two short spoken sentences, at most 85 characters each, 260 characters in total. The first is or paraphrases the hook. The last says what Bella&Bona does and is not a slogan. photo: in English, what the scene shows, each different, one simple subject.${layout.image ? "" : ' In the second scene we show the card, so its photo is "".'}
+motion: in English, for the first scene: the camera stands still or moves back very slowly, never closer, so that every bowl stays whole in the picture, and one small natural movement. Nothing appears or changes shape.
 ${layout.image ? "card: only the title (the hook, at most 60 characters), everything else empty." : card}
 photo: "".
 ${none("slides", "lines")}`;

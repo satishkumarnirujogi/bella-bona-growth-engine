@@ -18,7 +18,9 @@ export const loadAds = (campaignId: string) => sql()<Row[]>`
   select c.key, c.made_by, c.copy, c.asset_paths, c.qc_status, c.qc_report, c.content_hash, c.cost_usd,
          b.persona, b.angle, b.hook, b.format, b.platform, b.batch, b.inspired_by
     from b3_creative.creative c join b3_creative.brief b on b.id = c.brief_id
-   where b.campaign_id = ${campaignId} order by b.batch, b.format, b.angle, c.created_at`;
+   where b.campaign_id = ${campaignId} -- without ads that a newer one for the same brief has replaced
+     and not exists (select 1 from b3_creative.creative n where n.brief_id = b.id and n.created_at > c.created_at and n.qc_status = 'passed')
+   order by b.batch, b.format, b.angle, c.created_at`;
 
 /** One line per ad, ready for the bulk upload of an ad platform. */
 export function adsCsv(rows: Row[], campaignKey: string, origin: string): string {
@@ -88,7 +90,10 @@ export async function saveAds(campaign: Campaign, rows: Row[]): Promise<number> 
   for (const r of fresh) {
     const paths = r.asset_paths.map((p) => `b3_creative/${campaign.key}/${basename(p)}`);
     await db.begin(async (tx) => {
-      const [brief] = await tx<{ id: string }[]>`insert into b3_creative.brief (campaign_id, batch, persona, angle, hook, format, platform, inspired_by)
+      // An ad for a brief that is already here replaces the older ad.
+      const same = await tx<{ id: string }[]>`select id from b3_creative.brief where campaign_id = ${campaign.id} and batch = ${r.batch} and persona = ${r.persona}
+        and angle = ${r.angle} and hook = ${r.hook} and format = ${r.format} and platform = ${r.platform} limit 1`;
+      const [brief] = same.length ? same : await tx<{ id: string }[]>`insert into b3_creative.brief (campaign_id, batch, persona, angle, hook, format, platform, inspired_by)
         values (${campaign.id}, ${r.batch}, ${r.persona}, ${r.angle}, ${r.hook}, ${r.format}, ${r.platform}, ${r.inspired_by}) returning id`;
       const [saved] = await tx<{ id: string }[]>`insert into b3_creative.creative (key, brief_id, made_by, copy, asset_paths, qc_status, qc_report, content_hash, cost_usd)
         values (${r.key}, ${brief.id}, ${r.made_by}, ${tx.json(r.copy)}, ${paths}, ${r.qc_status}, ${tx.json(r.qc_report)}, ${r.content_hash}, ${r.cost_usd}) returning id`;
