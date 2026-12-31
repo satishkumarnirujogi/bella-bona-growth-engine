@@ -17,6 +17,7 @@ export type Entry = {
   id: string; kind: "message" | "call" | "note" | "update"; at: Date; title: string; text: string | null; is_simulated: boolean;
   subject?: string | null; english?: { subject: string | null; body: string } | null; status?: "pending" | "approved" | "rejected"; by?: string | null;
 };
+export type Appointment = { booking_id: string; kind: string; status: string; starts_at: Date | null };
 export type Task = { id: string; title: string; due_at: Date | null; done_at: Date | null };
 
 const sql = () => db("b0_console");
@@ -61,6 +62,10 @@ export async function loadCompany(leadId: string) {
   const events = await sql()<{ id: string; type: string; time: Date; label: string; summary: string | null; is_simulated: boolean }[]>`
     select e.id::text, e.type, e.time, v.label, e.summary, e.is_simulated from core.event e join core.vocab v on v.kind = 'event_type' and v.key = e.type
      where e.lead_id = ${leadId} and e.type <> 'approval.decided' order by e.id desc limit 200`;
+  // Outreach reports every change of an appointment, so the newest event is how it stands now.
+  const appointments = await sql()<Appointment[]>`
+    select * from (select distinct on (data->>'booking_id') data->>'booking_id' as booking_id, data->>'kind' as kind, data->>'status' as status, (data->>'starts_at')::timestamptz as starts_at
+      from core.event where lead_id = ${leadId} and type = 'appointment.changed' order by data->>'booking_id', id desc) a where status <> 'cancelled' order by starts_at nulls last`;
   const messages = await sql()<{ id: string; title: string; preview: Record<string, string | null>; status: "pending" | "approved" | "rejected"; decided_by: string | null; note: string | null; created_at: Date }[]>`
     select distinct on (subject_type, subject_id) id, title, preview, status, decided_by, note, created_at from core.approval
      where lead_id = ${leadId} and subject_type in ('message', 'connection_note') order by subject_type, subject_id, created_at desc`;
@@ -74,7 +79,7 @@ export async function loadCompany(leadId: string) {
     })),
     ...notes.map((n): Entry => ({ id: n.id, kind: "note", at: n.created_at, title: n.author, text: n.body, is_simulated: false })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime() || a.title.localeCompare(b.title, "de", { numeric: true }));
-  return { lead, contacts, tasks, timeline };
+  return { lead, contacts, tasks, appointments, timeline };
 }
 
 /** Moves a company to another stage and leaves a line on its timeline, together or not at all. */

@@ -13,7 +13,7 @@ export const DEFAULT_CALENDAR: Calendar = {
 };
 
 const today = (timeZone: string, now: Date) => now.toLocaleDateString("en-CA", { timeZone });
-const reasonClosed = (date: string, calendar: Calendar, state?: string) =>
+export const reasonClosed = (date: string, calendar: Calendar, state?: string) =>
   holiday(date, state) ?? (calendar.closed.includes(date) || calendar.closed.includes(date.slice(5)) ? "Bella&Bona is closed" : null);
 
 export function offerSlots(timeZone: string, calendar: Calendar, state?: string, now = new Date()): string[] {

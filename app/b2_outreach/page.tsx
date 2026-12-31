@@ -73,6 +73,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             {google.connected && google.calendar && <p>{google.calendar}</p>}
             <p>{google.connected ? t("The agent offers times that are free there, and bookings are saved there. The company gets no invitation.")
               : t("The agent offers simulated times, and bookings are only saved in this app.")}</p>
+            <p><Link className="button" href={`/b2_outreach/calendar?campaign=${campaign.key}`}>{t("Open the calendar")}</Link></p>
             <GoogleCalendar ready={google.ready} connected={google.connected} callback={await siteOrigin() + CALLBACK} account={mailbox}
               problem={!google.connected && problem && problem in PROBLEMS ? PROBLEMS[problem as Problem] : null} />
           </article>
