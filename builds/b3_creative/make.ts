@@ -5,7 +5,7 @@ import { assemble, Studio, type Made } from "./assemble";
 import { checkLengths, checkText, type Check } from "./check";
 import { brandFacts, loadContext, sql, type Context } from "./config";
 import { LAYOUTS } from "./layouts";
-import { isAboutPictures, isAboutWords, review } from "./review";
+import { isAboutPictures, isAboutWords, PHOTO, review } from "./review";
 import { type Brief, type Copy, wordsOf, writeCopy } from "./write";
 
 /** Rules that the words must meet before any money is spent on pictures. */
@@ -78,7 +78,8 @@ export async function makeCreative(briefId: string): Promise<{ key: string; pass
         const opinion = await review(ctx, brief, copy, made);
         textCost += opinion.costUsd;
         const failed = opinion.value.filter((c) => !c.passed);
-        const report = [...checks, ...opinion.value];
+        failed.push(...(studio.faults.length ? [{ check: PHOTO, passed: false, reason: studio.faults.join(" ") }] : []));
+        const report = [...checks, ...opinion.value.filter((c) => c.check !== PHOTO || !studio.faults.length), ...failed.filter((c) => c.check === PHOTO && studio.faults.length > 0).slice(-1)];
         // One correction, and only if there is time for it before the hosting limit.
         if (failed.length === 0 || round === 2 || Date.now() - started > 150_000) { checks = report; break; }
         corrected = failed.map((f) => `${f.check}: ${f.reason}`).join("; ");

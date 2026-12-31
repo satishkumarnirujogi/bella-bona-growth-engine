@@ -4,7 +4,7 @@ Brief in, finished and checked ad out. The page is `/b3_creative`, behind `CONSO
 
 1. **Plan** (`batch.ts`, `slots.ts`): spreads a batch over angles, readers and formats, and writes all hooks together so that they differ.
 2. **Write** (`write.ts`): one writer per ad, limited to the claims in the brand kit. Rules in `check.ts` run before any money goes into pictures.
-3. **Make** (`assemble.ts`, `layouts.tsx`, `render.ts`, `film.ts`): photos and the first film scene come from a model. Words, logo, button and labels are drawn by our own code, so they are always spelled correctly.
+3. **Make** (`assemble.ts`, `layouts.tsx`, `render.ts`, `film.ts`): photos and the first film scene come from a model. A second model looks at every photo up close before it is used, and a photo with faults is taken again, up to three times. Words, logo, button and labels are drawn by our own code, so they are always spelled correctly.
 4. **Check** (`review.ts`): a second model looks at the finished ad, and a speech recogniser listens to the voice. A rejected ad gets one correction. What still fails is kept and shown as rejected.
 5. **Learn** (`results.ts`): ad results come back through the ad key in the link. Winners are varied one thing at a time, the rest of the batch tries new ideas.
 
@@ -21,7 +21,8 @@ An ad that passes asks for approval in the console and sends `creative.ready`. N
 | Colours, tone, claims, voices, sizes, share of formats, largest batch (`batch`), costs for the estimate (`cost_usd`) | `b3_creative.kit`. A row with a `campaign_id` changes one city |
 | Another language | Add it to `labels`, `ctas` and `voices` in the kit |
 | No generated film clips (saves 10 cents per video) | `clip_seconds: 0` in the kit |
-| Another model | `providers` setting, for example `{"image": {"model": "..."}}` |
+| What photos look like and may show | `image_style` in the kit, and `look` of an angle |
+| Another model | `providers` setting, for example `{"image": {"model": "...", "resolution": "2K"}}`. Uses: text, review, photo_check, image, video, speech, transcription |
 
 A new design is the only thing that needs code: one function in `layouts.tsx`, and a small picture of it in `app/b3_creative/designs/`.
 

@@ -1,19 +1,45 @@
 import "server-only";
-import type { Costed } from "@/shared/ports";
+import type { Costed, FileData } from "@/shared/ports";
 import type { Made } from "./assemble";
 import { overlap, type Check } from "./check";
 import type { Context } from "./config";
 import { askJson, transcriptionProvider } from "./providers";
 import { type Brief, type Copy, wordsOf } from "./write";
 
-const PHOTO = "Pictures look right";
+export const PHOTO = "Pictures look right";
 const CHECKS: Record<string, string> = {
-  [PHOTO]: "Go through every hand and arm: it must reach the edge of the picture or a visible body, and must not fade out or end in the air. Go through the objects that the words name: they are there, in the right number. Nothing else is broken: fingers, cutlery, food, dishes. No gibberish lettering, foreign logos or recognisable faces. The food looks good where it should. Our own logo, words and label are drawn on top and are fine.",
+  [PHOTO]: "Go through every hand and arm: it must belong to a person whose head and body are in the picture. A hand or arm alone fails, also at the edge. Go through the objects that the words name: they are there, in the right number. Nothing else is broken: fingers, cutlery, food, dishes. No gibberish lettering, foreign logos or recognisable faces. The food looks good where it should. Our own logo, words and label are drawn on top and are fine.",
   "Easy to read": "All words are large enough and complete, nothing is cut off or covered, and contrast is good.",
   "Only true claims": "Every statement about Bella&Bona follows from the list of allowed claims. Nothing suggests customers in a city where there are none. What the people in a scene eat, want or do is a story, not a claim.",
   "No invented customer or employee": "Nobody is presented as a real customer, employee or reviewer. A scene that is clearly a joke or a story is fine.",
   "Good language and a clear hook": "The language is correct and natural for a native speaker. A stranger understands the hook within two seconds, and the ad makes sense as a whole.",
 };
+
+/** Looks at one photo on its own, before any words cover it. Returns what is wrong, or nothing. */
+export async function photoFaults(ctx: Context, photo: FileData, shows: string): Promise<Costed<string[]>> {
+  const schema = { type: "object", additionalProperties: false, required: ["people", "objects", "faults"], properties: {
+    people: { type: "array", items: { type: "string" } }, objects: { type: "array", items: { type: "string" } }, faults: { type: "array", items: { type: "string" } },
+  } };
+  const answer = await askJson<{ people: string[]; objects: string[]; faults: string[] }>(ctx.providers, "photo_check", [
+    {
+      role: "system",
+      content: `You check AI-generated photos for a food advert. Customers notice small mistakes, so look closely, area by area, also in the background and at the edges.
+people: for every hand, arm, leg and head, say whose body it belongs to and whether that body is in the picture.
+objects: for every object, say what it stands on, whether it is whole, and whether it touches or runs into another object.
+faults: one short English sentence for each of these that you really see, with its place in the picture. An empty list if there is none.
+- a hand, arm or leg without its person, a wrong number of fingers or limbs, a limb that bends or ends wrongly
+- a face that can be recognised
+- objects that melt into each other, stand inside each other, float, are cut in half or have an impossible shape. A plant in a drinking glass or carafe counts
+- the main dish cut off by the edge of the picture, or food that looks like plastic, is unrecognisable or unappetising
+- steam from cold food, or thick smoke
+- letters, logos or gibberish writing
+- something important in the description that is missing or wrong
+Soft focus in the background and taste are not faults.`,
+    },
+    { role: "user", content: `The photo should show: ${shows}` },
+  ], schema, [photo]);
+  return { ...answer, value: answer.value.faults };
+}
 
 /** A second model looks at the finished ad. It did not write the text, so it does not defend it. */
 export async function review(ctx: Context, brief: Brief, copy: Copy, made: Made): Promise<Costed<Check[]>> {

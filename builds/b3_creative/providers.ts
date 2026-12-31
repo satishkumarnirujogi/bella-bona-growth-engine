@@ -2,15 +2,16 @@ import "server-only";
 import type { ChatMessage, Costed, FileData, ImageProvider, SpeechProvider, TranscriptionProvider, VideoProvider } from "@/shared/ports";
 
 // Adapter for OpenRouter. The "providers" setting can replace any model without a code change:
-// {"image": {"model": "google/gemini-nano-banana-3"}}
-type Choice = { adapter?: string; model?: string } | null | undefined;
-export type ProviderSetting = Partial<Record<"text" | "review" | "image" | "video" | "speech" | "transcription", Choice>>;
+// {"image": {"model": "openai/gpt-image-2.6-sunburst", "resolution": "2K"}}
+type Choice = { adapter?: string; model?: string; resolution?: string } | null | undefined;
+export type ProviderSetting = Partial<Record<"text" | "review" | "photo_check" | "image" | "video" | "speech" | "transcription", Choice>>;
 
 const BASE = "https://openrouter.ai/api/v1";
 const DEFAULTS = {
   text: "anthropic/claude-sonnet-5.6",
   review: "anthropic/claude-haiku-5.5",
-  image: "meta/muse-image-2", // 1 cent per picture
+  photo_check: "anthropic/claude-sonnet-5.6", // looks at every photo before it is used
+  image: "google/gemini-nano-banana-3",
   video: "tbc/mischief-2", // 2 cents per second
   speech: "microsoft/mai-voice-2.1-flash",
   transcription: "fish-audio/transcribe-2-pro:free",
@@ -54,7 +55,7 @@ const costOf = (data: { usage?: { cost?: number } }) => data.usage?.cost ?? 0;
 
 /** Asks for JSON that matches the schema. Pictures go to the reviewer together with the last message. */
 export async function askJson<T>(
-  setting: ProviderSetting, use: "text" | "review", messages: ChatMessage[], schema: object, pictures: FileData[] = [],
+  setting: ProviderSetting, use: "text" | "review" | "photo_check", messages: ChatMessage[], schema: object, pictures: FileData[] = [],
 ): Promise<Costed<T>> {
   const model = modelFor(setting, use);
   const last = messages.length - 1;
@@ -74,13 +75,19 @@ export async function askJson<T>(
   return { value: JSON.parse(choice.message.content) as T, costUsd: costOf(data), model };
 }
 
+const ASPECTS = ["9:16", "2:3", "3:4", "4:5", "1:1", "5:4", "4:3", "3:2", "16:9", "21:9"];
+/** The shape the model can make that loses least when it is cropped. */
+export function nearestAspect(ratio: number): string {
+  const off = (aspect: string) => { const [w, h] = aspect.split(":").map(Number); return Math.abs(Math.log(w / h / ratio)); };
+  return ASPECTS.reduce((best, a) => (off(a) < off(best) ? a : best));
+}
+
 export function imageProvider(setting: ProviderSetting): ImageProvider {
   const model = modelFor(setting, "image");
   return {
     async image(prompt, { width, height }): Promise<Costed<FileData>> {
-      const ratio = width / height;
-      const aspect = ratio > 0.95 ? "1:1" : ratio > 0.7 ? "4:5" : "9:16";
-      const response = await call("/images", { model, prompt, aspect_ratio: aspect, resolution: "1.5K", output_format: "jpeg" }, 90_000);
+      const aspect = nearestAspect(width / height);
+      const response = await call("/images", { model, prompt, aspect_ratio: aspect, resolution: setting.image?.resolution ?? "1K", output_format: "jpeg" }, 90_000);
       const data = await response.json();
       const picture = data.data?.[0];
       if (!picture?.b64_json) throw new Error(`${model} gave no picture`);

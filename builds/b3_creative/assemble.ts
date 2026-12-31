@@ -2,8 +2,9 @@ import "server-only";
 import type { FileData } from "@/shared/ports";
 import type { Angle, Context } from "./config";
 import { film, joinSpeech, mix, stills, type Shot } from "./film";
-import { end, LAYOUTS, overlay, slide, subtitle, type Card, type Scene } from "./layouts";
+import { end, LAYOUTS, overlay, panelPhoto, slide, subtitle, type Card, type Scene } from "./layouts";
 import { imageProvider, speechProvider, videoProvider } from "./providers";
+import { photoFaults } from "./review";
 import { draw, loadLogo, photoUrl, toJpeg } from "./render";
 import type { Brief, Copy } from "./write";
 
@@ -15,11 +16,19 @@ export type Made = {
   fits: boolean;
 };
 const END_SECONDS = 2.6;
+const PHOTO_TRIES = 3;
+/** Where the subject goes, because words and buttons cover the rest. */
+const FRAMING = {
+  under_words: "Framing: the whole subject sits a little below the middle, complete and with space around it. The upper 45% is plain and calm, and nothing important is in the lowest fifth.",
+  film: "Framing: vertical. The whole subject sits in the middle of the frame, complete and with space around it. The upper third and the lowest quarter are plain and calm.",
+  window: "Framing: the whole subject is centred, complete and with space on all sides.",
+};
 const EMPTY: Card = { kicker: "", title: "", items: [], footer: "" };
 
 /** Bought photos, clips and voices, kept while one creative is being made, so that a correction does not pay twice. */
 export class Studio {
   cost = 0;
+  faults: string[] = [];
   private photos = new Map<string, Promise<FileData>>();
   private clips = new Map<string, Promise<FileData>>();
   private voices = new Map<string, Promise<FileData>>();
@@ -33,10 +42,24 @@ export class Studio {
     }
     return item;
   }
-  photo(shows: string, width: number, height: number): Promise<FileData> {
+  /** A photo that passed a close look. After the last try the faults stay on record, and the ad fails its check. */
+  photo(shows: string, width: number, height: number, framing: keyof typeof FRAMING): Promise<FileData> {
     const { kit, providers } = this.ctx;
-    const prompt = `${shows}\n\nLook: ${this.angle.look}\n\nStyle: ${kit.image_style}`;
-    return this.once(this.photos, shows, () => imageProvider(providers).image(prompt, { width, height }));
+    const prompt = `${shows}\n\n${FRAMING[framing]}\n\nLook: ${this.angle.look}\n\nStyle: ${kit.image_style}`;
+    return this.once(this.photos, shows, async () => {
+      let costUsd = 0;
+      let faults: string[] = [];
+      for (let attempt = 1; ; attempt++) {
+        const bought = await imageProvider(providers).image(faults.length ? `${prompt}\n\nAn earlier try had these faults, avoid them: ${faults.join(" ")}` : prompt, { width, height });
+        const looked = await photoFaults(this.ctx, bought.value, shows);
+        costUsd += bought.costUsd + looked.costUsd;
+        faults = looked.value;
+        if (faults.length === 0 || attempt === PHOTO_TRIES) {
+          this.faults.push(...faults);
+          return { value: bought.value, costUsd };
+        }
+      }
+    });
   }
   clip(first: FileData, motion: string): Promise<FileData> {
     const { kit, providers } = this.ctx;
@@ -49,7 +72,7 @@ export class Studio {
     return this.once(this.voices, `${speaker}:${text}`, () => speechProvider(providers, voices[speaker]).speak(spoken, campaign.language));
   }
   /** Forget the pictures, because the reviewer did not like them. */
-  newPictures() { this.photos.clear(); this.clips.clear(); }
+  newPictures() { this.photos.clear(); this.clips.clear(); this.faults = []; }
 }
 
 export async function assemble(ctx: Context, brief: Brief, angle: Angle, copy: Copy, studio: Studio, variant: number): Promise<Made> {
@@ -73,13 +96,19 @@ export async function assemble(ctx: Context, brief: Brief, angle: Angle, copy: C
   const ending = (labels: string[]) =>
     paint({ ...base, card: { ...EMPTY, title: copy.headline }, brand: { ...base.brand, labels } }, end);
 
+  const coverPhoto = async () => {
+    const size = panelPhoto({ w, h, variant });
+    if (!size) return photoUrl(await studio.photo(copy.photo, w, h, "under_words"), w, h);
+    return photoUrl(await studio.photo(copy.photo, size.width, size.height, "window"), size.width, size.height);
+  };
+
   if (brief.format === "static" || brief.format === "carousel") {
-    const image = layout.image ? await photoUrl(await studio.photo(copy.photo, w, h), w, h) : undefined;
+    const image = layout.image ? await coverPhoto() : undefined;
     const pages = [await paint({ ...base, image }, layout.draw)];
     if (brief.format === "carousel") {
       const total = copy.slides.length + 2;
       for (const [i, s] of copy.slides.entries()) {
-        const picture = s.photo ? await photoUrl(await studio.photo(s.photo, w, w * 0.8), w, h * 0.5) : undefined;
+        const picture = s.photo ? await photoUrl(await studio.photo(s.photo, w, h * 0.5, "window"), w, h * 0.5) : undefined;
         pages.push(await paint({ ...base, image: picture, card: { ...EMPTY, title: s.title, footer: s.text }, brand: { ...base.brand, labels: [words.image] } }, (scene) => slide(scene, i + 1, total)));
       }
       pages.push(await ending(layout.image || copy.slides.some((s) => s.photo) ? [words.image] : []));
@@ -117,7 +146,7 @@ export async function assemble(ctx: Context, brief: Brief, angle: Angle, copy: C
     const lines = await Promise.all(copy.scenes.map((s) => studio.voice(s.voice, "announcer")));
     const speech = await joinSpeech(lines);
     const cardScene = layout.image ? -1 : 1;
-    const photos = await Promise.all(copy.scenes.map((s, i) => i === cardScene ? null : studio.photo(s.photo, 1080, 1920)));
+    const photos = await Promise.all(copy.scenes.map((s, i) => i === cardScene ? null : studio.photo(s.photo, 1080, 1920, "film")));
     const clip = kit.clip_seconds > 0 && photos[0] ? await studio.clip(photos[0], copy.motion) : null;
     const small = await paint({ ...base, brand }, (s) => overlay(s, null));
     const shots: Shot[] = [];
@@ -157,7 +186,7 @@ export async function assemble(ctx: Context, brief: Brief, angle: Angle, copy: C
   const script = [...copy.lines, { speaker: "announcer" as const, text: words.spoken }];
   const speech = await joinSpeech(await Promise.all(script.map((l) => studio.voice(l.text, l.speaker))));
   const notice = speech.parts[speech.parts.length - 1];
-  const photo = await studio.photo(copy.photo, w, h);
+  const photo = await studio.photo(copy.photo, w, h, tall ? "film" : "under_words");
   const hook = await paint({ ...base, brand }, (s) => overlay(s, brief.hook));
   const y = Math.round(h * (tall ? 0.6 : 0.55));
   const shots: Shot[] = [
