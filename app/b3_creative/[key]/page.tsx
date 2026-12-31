@@ -4,7 +4,7 @@ import { getT } from "@/app/language/server";
 import { listCampaigns } from "@/builds/b3_creative/config";
 import { adLink } from "@/builds/b3_creative/folder";
 import { listAds } from "@/builds/b3_creative/gallery";
-import { Again, Delete } from "../controls";
+import { Again, Caption, Restore } from "../controls";
 import { lineUp, Media } from "../media";
 import css from "../creative.module.css";
 
@@ -26,8 +26,7 @@ export default async function Page({ params }: PageProps<"/b3_creative/[key]">) 
       <div className={css.media}>{slides.length ? slides.map((s, i) => <Media key={s.src} ad={ad} slides={slides} start={i} />) : <Media ad={ad} slides={slides} start={0} />}</div>
       {sound && <p><audio controls preload="none" src={`/b3_creative/file/${sound}`} aria-label={t("Sound alone")} /></p>}
       <h2>{t("Text around the ad")}</h2>
-      <p>{copy.primary_text}</p>
-      <p><strong>{copy.headline}</strong> · {t("button: {text}", { text: copy.cta })}</p>
+      <Caption adKey={ad.key} name={ad.hook} hidden={ad.hidden} text={copy.primary_text} headline={copy.headline} button={copy.cta} approved={ad.approval === "approved"} />
       {campaign && <p>{t("Link:")} <a href={`${adLink("", campaign.key, ad)}&test=1`} className={css.link}>{adLink("", campaign.key, ad)}</a><br /><small>{t("Opening it from here marks the visit as a test.")}</small></p>}
       <h2>{t("Quality check")}</h2>
       <ul className={css.checks}>{ad.qc_report.map((c, i) => <li key={i} className={c.passed ? undefined : css.error}><strong>{c.passed ? t("Yes") : t("No")}: {t.stored(c.check)}.</strong> {t.stored(c.reason)}</li>)}</ul>
@@ -36,8 +35,7 @@ export default async function Page({ params }: PageProps<"/b3_creative/[key]">) 
         {ad.approval === "approved" && <span className={css.good}>{t("Approved")}</span>}
         {ad.approval === "rejected" && <span className={css.error}>{t("Rejected")}{ad.note && `: ${ad.note}`}</span>}
         <Again briefId={ad.brief_id} />
-        {ad.hidden && <span className={css.error}>{t("This ad is deleted.")}</span>}
-        <Delete adKey={ad.key} name={ad.hook} hidden={ad.hidden} />
+        {ad.hidden && <><span className={css.error}>{t("This ad is deleted.")}</span><Restore adKey={ad.key} name={ad.hook} /></>}
       </div>
     </main>
   );

@@ -1,10 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useT } from "@/app/language/client";
+import { CAPTION } from "@/builds/b3_creative/check";
 import type { Format, Platform } from "@/builds/b3_creative/config";
 import { MAX_FILE, openFiles, PART_SIZE } from "@/builds/b3_creative/zip";
-import { deleteAd, filesToLoad, importResults, loadAdsFrom, newAngle, plan, restoreAd, simulate, unfinished } from "./actions";
+import { deleteAd, filesToLoad, importResults, loadAdsFrom, newAngle, plan, restoreAd, saveCaption, simulate, unfinished } from "./actions";
 import css from "./creative.module.css";
 
 type Option = { key: string; label: string };
@@ -144,6 +145,7 @@ function useAction() {
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
   async function run(work: () => Promise<{ value?: unknown; error?: string }>, done: (value: unknown) => string) {
     setBusy(true);
+    setMessage(null);
     const result = await work().catch((e) => ({ value: undefined, error: String(e) }));
     setBusy(false);
     setMessage(result.error !== undefined ? { text: result.error, bad: true } : { text: done(result.value), bad: false });
@@ -154,21 +156,65 @@ function useAction() {
   return { busy, run, note };
 }
 
-/** Asks once before an ad is deleted. A deleted ad waits under "Deleted ads" and can be brought back. */
-export function Delete({ adKey, name, hidden }: { adKey: string; name: string; hidden: boolean }) {
+/** The text above and below an ad. The three dots beside it open a menu to rewrite the text or delete the ad.
+    Deleting asks once. A deleted ad waits under "Deleted ads" and can be brought back. */
+export function Caption({ adKey, name, text, headline, button, approved, hidden }: { adKey: string; name: string; text: string; headline: string; button: string; approved: boolean; hidden: boolean }) {
   const t = useT();
   const { busy, run, note } = useAction();
-  const [asking, setAsking] = useState(false);
-  if (hidden) return <><button type="button" className={css.quiet} disabled={busy} aria-label={t("Bring back {name}", { name })} onClick={() => run(() => restoreAd(adKey), () => t("Brought back"))}>{t("Bring back")}</button>{note}</>;
-  if (!asking) return <button type="button" className={css.quiet} aria-label={t("Delete {name}", { name })} onClick={() => setAsking(true)}>{t("Delete")}</button>;
+  const [mode, setMode] = useState<"read" | "menu" | "edit" | "delete">("read");
+  const [draft, setDraft] = useState({ text, headline });
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mode !== "menu") return;
+    const outside = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Node)) setMode("read"); };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [mode]);
+  const escape = (e: KeyboardEvent) => { if (e.key === "Escape") setMode("read"); };
+  if (mode === "edit") return (
+    <form className={css.caption} onKeyDown={escape} onSubmit={async (e) => {
+      e.preventDefault();
+      if (await run(() => saveCaption(adKey, draft.text, draft.headline), () => t("Saved."))) setMode("read");
+    }}>
+      <label>{t("Text")} <small>{draft.text.length}/{CAPTION.text}</small><textarea autoFocus required rows={6} maxLength={CAPTION.text} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label>
+      <label>{t("Headline")} <small>{draft.headline.length}/{CAPTION.headline}</small><input required maxLength={CAPTION.headline} value={draft.headline} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} /></label>
+      {approved && <p>{t("Saving cancels the approval of this text.")}</p>}
+      <div className={css.ask}>
+        <button disabled={busy}>{t("Save")}</button>
+        <button type="button" className={css.quiet} disabled={busy} onClick={() => setMode("read")}>{t("Cancel")}</button>
+      </div>
+      {note}
+    </form>
+  );
   return (
-    <div role="group" className={css.ask} onKeyDown={(e) => { if (e.key === "Escape") setAsking(false); }}>
-      <span>{t("Delete this ad?")}</span>
-      <button type="button" disabled={busy} onClick={async () => { if (await run(() => deleteAd(adKey), () => t("Deleted"))) setAsking(false); }}>{t("Yes, delete")}</button>
-      <button type="button" autoFocus className={css.quiet} disabled={busy} onClick={() => setAsking(false)}>{t("Cancel")}</button>
+    <div className={css.caption} onKeyDown={escape}>
+      <div className={css.beside}>
+        <div>
+          <p>{text}</p>
+          <p><strong>{headline}</strong> · {t("button: {text}", { text: button })}</p>
+        </div>
+        {!hidden && <div className={css.menu} ref={menu}>
+          <button type="button" className={css.dots} aria-label={t("Edit or delete {name}", { name })} aria-expanded={mode === "menu"} onClick={() => setMode(mode === "menu" ? "read" : "menu")}>⋮</button>
+          {mode === "menu" && <div>
+            <button type="button" autoFocus onClick={() => { setDraft({ text, headline }); setMode("edit"); }}>{t("Edit")}</button>
+            <button type="button" onClick={() => setMode("delete")}>{t("Delete")}</button>
+          </div>}
+        </div>}
+      </div>
+      {mode === "delete" && <div role="group" className={css.ask}>
+        <span>{t("Delete this ad?")}</span>
+        <button type="button" disabled={busy} onClick={async () => { if (await run(() => deleteAd(adKey), () => t("Deleted"))) setMode("read"); }}>{t("Yes, delete")}</button>
+        <button type="button" autoFocus className={css.quiet} disabled={busy} onClick={() => setMode("read")}>{t("Cancel")}</button>
+      </div>}
       {note}
     </div>
   );
+}
+
+export function Restore({ adKey, name }: { adKey: string; name: string }) {
+  const t = useT();
+  const { busy, run, note } = useAction();
+  return <><button type="button" className={css.quiet} disabled={busy} aria-label={t("Bring back {name}", { name })} onClick={() => run(() => restoreAd(adKey), () => t("Brought back"))}>{t("Bring back")}</button>{note}</>;
 }
 
 export function Results({ campaignId }: { campaignId: string }) {

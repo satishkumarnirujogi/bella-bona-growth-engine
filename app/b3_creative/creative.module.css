@@ -29,6 +29,16 @@
 .card p { margin: 0.15rem 0; font-size: 0.9rem; }
 .card .open { width: 100%; border-radius: 0.9rem; }
 .quiet { composes: quiet from global; }
+.caption { display: grid; justify-items: start; gap: 0.5rem; max-width: 42rem; margin: 0.7rem 0; }
+.caption p { margin: 0; }
+.caption label { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; width: 100%; font-size: 0.9rem; }
+.caption :is(textarea, input) { grid-column: 1 / -1; width: 100%; min-width: 0; }
+.beside { display: flex; align-items: flex-start; gap: 0.4rem; width: 100%; }
+.beside > :first-child { flex: 1; min-width: 0; display: grid; gap: 0.5rem; }
+.menu { position: relative; }
+.dots { min-height: 2rem; width: 2rem; padding: 0; border-color: transparent; font-size: 1.3rem; line-height: 1; }
+.menu > div { position: absolute; right: 0; top: 2.2rem; z-index: 1; display: grid; min-width: 9rem; padding: 0.3rem; border: 1px solid var(--line); border-radius: var(--radius-small); background: #fff; box-shadow: 0 4px 16px rgb(0 0 0 / 0.12); }
+.menu > div button { border-color: transparent; border-radius: 0.5rem; justify-content: flex-start; text-align: left; }
 .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
 .deleted { margin-top: 1.5rem; }
 .deleted ul { list-style: none; padding: 0; display: grid; gap: 0.6rem; }
