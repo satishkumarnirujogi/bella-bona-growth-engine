@@ -2,12 +2,13 @@ import "server-only";
 import type { TransactionSql } from "postgres";
 import { calendarProvider, overlaps } from "./calendar";
 import { loadLead, loadSettings, sql } from "./context";
+import { assertMayContact } from "@/shared/do-not-contact";
 
 export type BookingForm = { kind: "tasting" | "demo"; starts_at: Date | null; people: number | null; food_wishes: string | null; notes: string | null };
-export type Booking = BookingForm & { id: string; lead_id: string; status: "open" | "booked" | "cancelled"; calendar_event_id: string | null; calendar_url: string | null };
+export type Booking = BookingForm & { id: string; lead_id: string; call_id: string | null; status: "open" | "booked" | "cancelled"; calendar_event_id: string | null; calendar_url: string | null };
 
 export const loadBookings = (leadId: string) => sql()<Booking[]>`
-  select id, lead_id, kind, starts_at, people, food_wishes, notes, status, calendar_event_id, calendar_url
+  select id, lead_id, call_id, kind, starts_at, people, food_wishes, notes, status, calendar_event_id, calendar_url
     from b2_outreach.booking where lead_id = ${leadId} and status <> 'cancelled' order by created_at desc`;
 
 /** Tells the CRM about an appointment. The company page shows the newest event of each booking. */
@@ -42,7 +43,7 @@ export async function book(bookingId: string, form?: BookingForm): Promise<void>
       title: `${booking.kind === "demo" ? "Demo" : "Tasting"}: ${lead.company_name} (simulation)`,
       // No notes and no names of people, because the calendar is outside this app and its deletion rules.
       text: [booking.people && `People: ${booking.people}`, booking.food_wishes && `Food: ${booking.food_wishes}`,
-        "From a simulated call. Nobody at the company was contacted."].filter(Boolean).join("\n"),
+        `${booking.call_id ? "From a simulated call" : "Added by hand"}. Nobody at the company was contacted.`].filter(Boolean).join("\n"),
       start: booking.starts_at, minutes,
     }, booking.calendar_event_id);
   }
@@ -51,12 +52,28 @@ export async function book(bookingId: string, form?: BookingForm): Promise<void>
       people = ${booking.people}, food_wishes = ${booking.food_wishes}, notes = ${booking.notes}, calendar_event_id = ${event.eventId}, calendar_url = ${event.url}, updated_at = now() where id = ${bookingId}`;
     await tx`update core.lead set stage = 'booked', next_step_at = ${booking.starts_at},
       -- the step that came out of the call stays, unless this booking has just settled it
-      next_step = case when next_step like 'Confirm the time they asked for:%' or next_step = 'Offer a new appointment' or next_step is null
+      next_step = case when ${!stored.call_id && stored.status === "open"} or next_step like 'Confirm the time they asked for:%' or next_step = 'Offer a new appointment' or next_step is null
                        then ${booking.kind === "demo" ? "Prepare the demo" : "Prepare the tasting"} else next_step end
       where id = ${booking.lead_id}`;
     await tx`update core.task set done_at = now() where lead_id = ${booking.lead_id} and done_at is null and title like 'Confirm the time they asked for:%'`;
     await recordAppointment(tx, lead.campaign_id, booking, "booked");
   });
+}
+
+/** Books a time that a colleague picked. An appointment this company only wished for so far becomes this one. */
+export async function addBooking(leadId: string, form: BookingForm & { starts_at: Date }): Promise<void> {
+  const db = sql();
+  if (form.starts_at < new Date()) throw new Error("This time is in the past");
+  await assertMayContact(db, leadId);
+  const [wish] = await db<Booking[]>`select * from b2_outreach.booking where lead_id = ${leadId} and status = 'open' order by created_at desc limit 1`;
+  if (wish) return book(wish.id, { ...form, people: form.people ?? wish.people, food_wishes: form.food_wishes ?? wish.food_wishes, notes: form.notes ?? wish.notes });
+  const [{ id }] = await db<{ id: string }[]>`insert into b2_outreach.booking (lead_id, kind) values (${leadId}, ${form.kind}) returning id`;
+  try {
+    await book(id, form);
+  } catch (error) {
+    await db`delete from b2_outreach.booking where id = ${id} and status = 'open'`;
+    throw error;
+  }
 }
 
 export async function cancelBooking(bookingId: string): Promise<void> {

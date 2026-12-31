@@ -7,8 +7,8 @@ const base = "localhost:5432/bb_scratch";
 process.env.DATABASE_URL_B2_OUTREACH ??= `postgresql://b2_outreach:local@${base}`;
 const owner = postgres(process.env.DATABASE_URL_OWNER ?? `postgresql://bb_owner:local@${base}`, { max: 1 });
 const { db } = await import("@/shared/db");
-const { calendarWeeks, loadAvailability } = await import("./availability");
-const { book, cancelBooking } = await import("./booking");
+const { calendarWeeks, firstMonday, loadAvailability } = await import("./availability");
+const { addBooking, book, cancelBooking } = await import("./booking");
 const { callPrompt } = await import("./call");
 const { loadLead, loadSettings, pickPersona } = await import("./context");
 
@@ -58,6 +58,29 @@ test("a booked time is no longer free, and the agent knows that it is taken", as
   assert.ok((await loadAvailability(settings)).free.includes(slot));
 });
 
+test("a colleague can book a free time by hand, and a refused time leaves nothing behind", async () => {
+  const [{ id: leadId }] = await owner<{ id: string }[]>`select id from core.lead where campaign_id = ${campaign}`;
+  const settings = await loadSettings(campaign);
+  const [first, second] = (await loadAvailability(settings)).free.map((slot) => new Date(slot));
+  const form = { kind: "demo" as const, starts_at: first, people: null, food_wishes: null, notes: null };
+  const rows = () => owner<{ kind: string; status: string; people: number | null; starts_at: Date }[]>`select kind, status, people, starts_at from b2_outreach.booking where lead_id = ${leadId} and status <> 'cancelled' order by starts_at`;
+  await addBooking(leadId, form);
+  assert.deepEqual((await rows()).map((b) => [b.kind, b.status]), [["demo", "booked"]]);
+  const [lead] = await owner`select stage, next_step from core.lead where id = ${leadId}`;
+  assert.deepEqual([lead.stage, lead.next_step], ["booked", "Prepare the demo"]);
+  await assert.rejects(addBooking(leadId, form), /already taken/);
+  await assert.rejects(addBooking(leadId, { ...form, starts_at: new Date(Date.now() - 60_000) }), /in the past/);
+  assert.equal((await rows()).length, 1);
+
+  // A wish from a call becomes the appointment and keeps what the call noted.
+  await owner`insert into b2_outreach.booking (lead_id, kind, people) values (${leadId}, 'tasting', 40)`;
+  await addBooking(leadId, { ...form, kind: "tasting", starts_at: second });
+  assert.deepEqual((await rows()).map((b) => [b.kind, b.status, b.people]), [["demo", "booked", null], ["tasting", "booked", 40]]);
+
+  await owner`update core.lead set stage = 'lost' where id = ${leadId}`;
+  await assert.rejects(addBooking(leadId, form), /do-not-contact/);
+});
+
 test("weeks show closed days with the reason, and Google's busy times", async () => {
   const settings = await loadSettings(campaign);
   const now = new Date("2026-12-31T13:00:00Z"); // a Thursday
@@ -70,4 +93,11 @@ test("weeks show closed days with the reason, and Google's busy times", async ()
   assert.match(epiphany!.closed!, /Epiphany/);
   const thursday = weeks.flat().find((d) => d.date === "2027-01-07")!;
   assert.deepEqual(thursday.cells.slice(0, 3).map((c) => c.state), ["taken", "taken", "free"]);
+
+  // Later pages follow without a gap and show what is busy there, although nothing is offered yet.
+  const later = [{ eventId: "h", start: new Date("2027-02-03T09:00:00Z"), end: new Date("2027-02-03T10:00:00Z") }];
+  const second = calendarWeeks(settings, { offered, free: offered, busy: later, entries: [], source: "google", failed: false }, now, 2);
+  assert.deepEqual([weeks.at(-1)![0].date, second[0][0].date], ["2027-01-18", "2027-01-25"]);
+  assert.deepEqual(second.flat().find((d) => d.date === "2027-02-03")!.cells.slice(0, 2).map((c) => c.state), ["taken", "outside"]);
+  assert.equal(firstMonday("Europe/Berlin", 1, new Date("2027-01-02T12:00:00Z")), "2027-01-04", "on a Saturday, this week is over");
 });

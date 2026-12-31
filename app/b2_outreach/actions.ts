@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { cancelBooking, book } from "@/builds/b2_outreach/booking";
+import { addBooking, cancelBooking, book, type BookingForm } from "@/builds/b2_outreach/booking";
 import { startCall } from "@/builds/b2_outreach/call";
 import { loadSettings } from "@/builds/b2_outreach/context";
 import { draftSequence, type DraftOptions } from "@/builds/b2_outreach/draft";
@@ -52,19 +52,25 @@ export async function send(leadId: string, messageId?: string): Promise<Result> 
   return attempt(() => simulateSend(leadId, messageId));
 }
 
+async function readAppointment(form: FormData, campaignId: string): Promise<BookingForm & { starts_at: Date }> {
+  const text = (name: string) => String(form.get(name) ?? "").trim().slice(0, 1000) || null;
+  const [, day, hour] = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(text("starts_at") ?? "") ?? [];
+  if (!day) throw new Error("Choose a date and time first");
+  const people = text("people") ? Number(text("people")) : null;
+  if (people !== null && !(Number.isInteger(people) && people > 0 && people < 100_000)) throw new Error("The number of people is not valid");
+  const { timeZone } = await loadSettings(campaignId);
+  return { kind: form.get("kind") === "demo" ? "demo" : "tasting", starts_at: new Date(atLocal(day, hour, timeZone)), people, food_wishes: text("food_wishes"), notes: text("notes") };
+}
+
 export async function saveAppointment(bookingId: string, campaignId: string, form: FormData): Promise<Result> {
   await requireStaff("outreach.saveAppointment");
-  const text = (name: string) => String(form.get(name) ?? "").trim().slice(0, 1000) || null;
-  return attempt(async () => {
-    const [, day, hour] = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(text("starts_at") ?? "") ?? [];
-    if (!day) throw new Error("Choose a date and time first");
-    const people = text("people") ? Number(text("people")) : null;
-    if (people !== null && !(Number.isInteger(people) && people > 0 && people < 100_000)) throw new Error("The number of people is not valid");
-    const { timeZone } = await loadSettings(campaignId);
-    await book(bookingId, {
-      kind: form.get("kind") === "demo" ? "demo" : "tasting", starts_at: new Date(atLocal(day, hour, timeZone)), people, food_wishes: text("food_wishes"), notes: text("notes"),
-    });
-  });
+  return attempt(async () => book(bookingId, await readAppointment(form, campaignId)));
+}
+
+/** An appointment that a colleague adds on the Calendar page, without a call. */
+export async function addAppointment(campaignId: string, form: FormData): Promise<Result> {
+  await requireStaff("outreach.addAppointment");
+  return attempt(async () => addBooking(String(form.get("lead") ?? ""), await readAppointment(form, campaignId)));
 }
 
 export async function cancelAppointment(bookingId: string): Promise<Result> {
