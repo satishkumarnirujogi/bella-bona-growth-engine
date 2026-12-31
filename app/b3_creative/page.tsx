@@ -6,8 +6,8 @@ import { FORMATS, listCampaigns, loadContext } from "@/builds/b3_creative/config
 import { listAds, totals } from "@/builds/b3_creative/gallery";
 import { LAYOUTS } from "@/builds/b3_creative/layouts";
 import { design } from "./designs";
-import { AddAngle, LoadAds, Maker, Results } from "./controls";
-import { Media, pictureOf } from "./media";
+import { AddAngle, Delete, LoadAds, Maker, Results } from "./controls";
+import { lineUp, Media, pictureOf } from "./media";
 import css from "./creative.module.css";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +23,9 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
   const campaigns = await listCampaigns();
   const campaign = campaigns.find((c) => c.key === query.city) ?? campaigns[0];
   if (!campaign) return <main><h1>{t("Creative engine")}</h1><p>{t("Add a city in core.campaign first.")}</p></main>;
-  const [ctx, ads, sum, results] = await Promise.all([loadContext(campaign.id), listAds({ campaignId: campaign.id }), totals(campaign.id), loadResults(campaign.id)]);
+  const [ctx, ads, deleted, sum, results] = await Promise.all([loadContext(campaign.id), listAds({ campaignId: campaign.id }), listAds({ campaignId: campaign.id, hidden: true }), totals(campaign.id), loadResults(campaign.id)]);
   const shown = ads.filter((a) => a.is_latest && (!query.format || a.format === query.format) && (!query.batch || a.batch === query.batch));
+  const { slides, start } = lineUp(shown);
   const passed = ads.filter((a) => a.is_latest && a.qc_status === "passed");
   const batches = [...new Set(ads.map((a) => a.batch))];
   const name = new Map(ctx.angles.map((a) => [a.key, t.stored(a.label)]));
@@ -71,7 +72,7 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
         <div className={css.grid}>
           {shown.map((ad) => (
             <article key={ad.key} className={css.card}>
-              <Media ad={ad} />
+              <Media ad={ad} slides={slides} start={start.get(ad.key)!} />
               <div>
                 <h3><Link href={`/b3_creative/${ad.key}`}>{ad.hook}</Link></h3>
                 <p>{t.stored(ad.angle_label)}</p>
@@ -81,10 +82,17 @@ export default async function Page({ searchParams }: PageProps<"/b3_creative">) 
                   {ad.approval === "approved" && `, ${t("approved")}`}{ad.approval === "rejected" && `, ${t("rejected by a person")}`}
                 </p>
                 {ad.inspired_by && <p>{t("Varies a")} <Link href={`/b3_creative/${ad.inspired_by}`}>{t("winner")}</Link></p>}
+                <Delete adKey={ad.key} name={ad.hook} hidden={false} />
               </div>
             </article>
           ))}
         </div>
+        {deleted.length > 0 && <details className={css.deleted}>
+          <summary className="button small">{t("Deleted ads ({n})", { n: deleted.length })}</summary>
+          <ul>{deleted.map((ad) => (
+            <li key={ad.key}>{pictureOf(ad) && <img src={pictureOf(ad)} alt="" loading="lazy" />}<Link href={`/b3_creative/${ad.key}`}>{ad.hook}</Link><Delete adKey={ad.key} name={ad.hook} hidden /></li>
+          ))}</ul>
+        </details>}
       </section>
 
       <section>
