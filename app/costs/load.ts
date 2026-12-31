@@ -8,14 +8,13 @@ import type { Text } from "../language";
 /** The free plan costs nothing. This is what its credits would cost on the smallest paid plan (firecrawl.dev/pricing, read on 28 December 2026). */
 export const CREDIT_PLAN = { usd: 19, credits: 15_000 };
 export const creditPrice = (credits: number) => (credits * CREDIT_PLAN.usd) / CREDIT_PLAN.credits;
-/** The one-page plan for Nuremberg: ads, letters, tools and working time. An assumption, not a result. */
-export const PLAN = { campaign: "nuremberg", eurPerLead: 363, eur: 7250, leads: 20 };
+const FIRST_CITY = "nuremberg";
 
 export const AREAS = { b1_leads: "Lead engine", b2_outreach: "Outreach", b3_creative: "Creative engine", b4_inbound: "Lead magnet", b0_console: "Console" } as const satisfies Record<string, Text>;
 
 export async function loadCosts(wanted?: string) {
   const cities = await costCities();
-  const city = cities.find((c) => c.key === wanted) ?? cities.find((c) => c.key === PLAN.campaign) ?? cities[0];
+  const city = cities.find((c) => c.key === wanted) ?? cities.find((c) => c.key === FIRST_CITY) ?? cities[0];
   if (!city) return null;
   const sql = db("b1_leads");
   const [runs, leads, batchRows, searches, found, ads] = await Promise.all([
@@ -55,12 +54,11 @@ export async function loadCosts(wanted?: string) {
   });
   const ai = areas.reduce((n, a) => n + a.ai, 0), credits = areas.reduce((n, a) => n + a.credits, 0);
   const engine = areas.find((a) => a.build === "b1_leads")?.total ?? 0;
-  const qualified = leads.filter((l) => ["qualified", "booked"].includes(l.stage)).length;
   return {
     city, cities, batches, companies, areas, days,
     searches: searches.map((s) => ({ ...s, total: s.ai + creditPrice(s.credits) })),
-    ai, credits, saved: creditPrice(credits), estimated: batches.some((b) => b.estimated), qualified,
-    perCompany: companies.length ? engine / companies.length : null, perQualified: qualified ? (ai + creditPrice(credits)) / qualified : null,
+    ai, credits, saved: creditPrice(credits), estimated: batches.some((b) => b.estimated),
+    perCompany: companies.length ? engine / companies.length : null,
     searchCount: batches.reduce((n, b) => n + b.searches, 0),
   };
 }
