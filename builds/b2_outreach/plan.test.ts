@@ -7,7 +7,7 @@ const base = "localhost:5432/bb_scratch";
 process.env.DATABASE_URL_B2_OUTREACH ??= `postgresql://b2_outreach:local@${base}`;
 const owner = postgres(process.env.DATABASE_URL_OWNER ?? `postgresql://bb_owner:local@${base}`, { max: 1 });
 const { db } = await import("@/shared/db");
-const { loadPlan, startCall } = await import("./call");
+const { isOtherLanguage, loadPlan, startCall } = await import("./call");
 const { leadsToDraft } = await import("./events");
 const { listCallers, listDecided } = await import("./overview");
 const { simulateSend } = await import("./sequence");
@@ -32,9 +32,9 @@ test("a call follows its plan only once somebody approved it", async () => {
   const add = async (step: number, channel: string, body: string) =>
     (await owner<{ id: string }[]>`insert into b2_outreach.message (sequence_id, step, channel, wait_days, subject, body) values (${sequence}, ${step}, ${channel}, 5, null, ${body}) returning id`)[0].id;
   const approve = (id: string) => owner`insert into core.approval (subject_type, subject_id, lead_id, content_hash, title, preview, status, decided_by, decided_at)
-    select 'message', id, ${lead}, content_hash, 'Test', '{}', 'approved', 'test', now() from b2_outreach.message where id = ${id}`;
-  const plan = async () => {
-    const call = await startCall(lead, { language: "de-DE", persona: "office_manager", voice: "free", requested: false });
+    select 'message', id, ${lead}, content_hash, 'Test', '{"english_body":"In English"}', 'approved', 'test', now() from b2_outreach.message where id = ${id}`;
+  const plan = async (language = "de-DE") => {
+    const call = await startCall(lead, { language, persona: "office_manager", voice: "free", requested: false });
     return (await owner<{ plan: string | null }[]>`select plan from b2_outreach.call where id = ${call}`)[0].plan;
   };
 
@@ -52,6 +52,7 @@ test("a call follows its plan only once somebody approved it", async () => {
 
   await approve(phone);
   assert.equal(await plan(), "The plan");
+  assert.equal(await plan("en-GB"), "In English");
   assert.equal((await listDecided()).some((m) => m.id === phone), false);
   const planned = (await listCallers()).planned.find((p) => p.lead_id === lead);
   assert.equal(planned?.after, 1);
@@ -59,6 +60,16 @@ test("a call follows its plan only once somebody approved it", async () => {
 
   await owner`update b2_outreach.message set body = 'Changed' where id = ${phone}`;
   assert.equal(await plan(), null);
+});
+
+test("a turn in the wrong language is noticed", () => {
+  const german = "Guten Tag, hier spricht der KI-Assistent von Bella&Bona. Dieses Gespräch wird aufgezeichnet. Ist das für Sie in Ordnung, und haben Sie kurz zwei Minuten?";
+  const english = "Good morning, this is the AI assistant of Bella&Bona. This call is recorded. Is that all right with you, and do you have two minutes?";
+  assert.ok(isOtherLanguage(german, "en-GB") && isOtherLanguage(english, "de-DE"));
+  assert.ok(!isOtherLanguage(german, "de-DE") && !isOtherLanguage(english, "en-GB"));
+  assert.ok(!isOtherLanguage("Thank you. Is that GMN Paul Müller Industrie GmbH & Co. KG, on the Äußere Bayreuther Straße?", "en-GB"));
+  assert.ok(!isOtherLanguage("Danke, gern.", "en-GB"), "too short to tell");
+  assert.ok(!isOtherLanguage(german, "fr-FR"));
 });
 
 test("a call service without an adapter stops the call", async () => {
