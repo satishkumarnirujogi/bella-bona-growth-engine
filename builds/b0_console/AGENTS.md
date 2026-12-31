@@ -20,6 +20,6 @@ The start page (`app/page.tsx`) is "Today": requested calls, tasks that are due 
 
 `/messages` (`app/messages/`) is the one place to approve, send and call. It lies outside `app/b0_console/` because it joins this build with `b2_outreach`. The approval decision itself stays in `app/b0_console/actions.ts`. `/b0_console` redirects there.
 
-`/costs` (`app/costs/`) shows what the automated work cost, and exports it to Excel (`xlsx.ts`). `costs.ts` reads `core.run`; the lead engine's `costs.ts` splits a batch into searches and companies. `load.ts` joins them and holds two assumptions: the price of a Firecrawl credit and the planned cost per qualified lead.
+`/costs` (`app/costs/`) shows what the automated work cost, and exports it to Excel (`xlsx.ts`). `costs.ts` reads `core.run`; the lead engine's `costs.ts` splits a batch into searches and companies. `load.ts` joins them and holds one assumption: the price of a Firecrawl credit. The page shows measured costs only; the planned cost per qualified lead belongs in the one-page plan, not here.
 
 Test with `npm test -w builds/b0_console` on the scratch database.

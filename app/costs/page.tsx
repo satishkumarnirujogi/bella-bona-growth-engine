@@ -4,7 +4,7 @@ import { getT } from "@/app/language/server";
 import { TIME_ZONE } from "@/builds/b0_console/companies";
 import { requireStaff } from "@/shared/require-staff";
 import { Columns, Print, type Column } from "./chart";
-import { AREAS, CREDIT_PLAN, creditPrice, loadCosts, PLAN } from "./load";
+import { AREAS, CREDIT_PLAN, creditPrice, loadCosts } from "./load";
 import { List, type Cell, type Row } from "./list";
 import css from "./costs.module.css";
 
@@ -73,12 +73,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
         <div className={css.tile}><dt>{t("Paid so far")}</dt><dd>{usd(costs.ai)}<small>{t("AI models. The searches ran on free credits.")}</small></dd></div>
         <div className={css.tile}><dt>{t("Saved by the free credits")}</dt><dd>{usd(costs.saved)}<small>{costs.estimated && "≈ "}{t("{n} credits, at the price of the paid plan", { n: t.number(costs.credits) })}</small></dd></div>
         <div className={css.tile}><dt>{t("Cost per company found")}</dt><dd>{costs.perCompany === null ? "–" : usd(costs.perCompany)}<small>{t("{companies} companies from {searches} searches, credits included", { companies: t.number(companies.length), searches: t.number(costs.searchCount) })}</small></dd></div>
-        <div className={css.tile}><dt>{t("Cost per qualified lead")}</dt>{city.key === PLAN.campaign
-          ? <dd>≈ {t.number(PLAN.eurPerLead, { style: "currency", currency: "EUR", maximumFractionDigits: 0 })}<small>{t("Plan, not a result: €{total} for {n} leads, with ads, letters and working time.", { total: t.number(PLAN.eur), n: PLAN.leads })}</small></dd>
-          : <dd>–<small>{t("There is no plan for this city yet.")}</small></dd>}</div>
       </dl>
       <p className={css.muted}>
-        {costs.perQualified === null ? t("No lead is qualified yet, so there is no measured cost per qualified lead.") : t("Tools only, measured so far: {cost} per qualified lead ({n}).", { cost: usd(costs.perQualified), n: costs.qualified })}{" "}
         {t("Credits are priced at ${usd} for {n}, Firecrawl's smallest paid plan. Hosting, ads, letters and working time are not in the charts.", { usd: CREDIT_PLAN.usd, n: t.number(CREDIT_PLAN.credits) })}
       </p>
 
