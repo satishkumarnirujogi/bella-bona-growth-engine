@@ -10,9 +10,7 @@ export const maxDuration = 300;
 //                                            &companies=8&credits=100 limit it; these are the defaults
 // POST ?campaign=nuremberg&action=rescore    scores again from saved data
 export async function POST(request: Request) {
-  await requireStaff();
-  // Browsers send the password by themselves, so refuse calls made by other websites.
-  if (!["same-origin", "none", null].includes(request.headers.get("sec-fetch-site"))) return new Response("Forbidden", { status: 403 });
+  await requireStaff("leads.run");
   const params = new URL(request.url).searchParams;
   const campaign = params.get("campaign") ?? "";
   const sql = db("b1_leads");

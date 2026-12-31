@@ -11,7 +11,7 @@ type Row = {
 
 /** All sequences of one campaign as a Markdown file. */
 export async function GET(request: Request) {
-  await requireStaff();
+  await requireStaff("outreach.export");
   const campaign = new URL(request.url).searchParams.get("campaign") ?? "";
   if (!/^[a-z0-9_-]+$/i.test(campaign)) return new Response("Bad request", { status: 400 });
   const rows = await sql()<Row[]>`

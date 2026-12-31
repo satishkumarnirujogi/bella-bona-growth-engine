@@ -10,8 +10,8 @@ import { MAX_ROWS } from "@/builds/b1_leads/upload";
 
 type Reply = { campaign?: string; source?: string; error?: string };
 /** Next.js hides thrown messages in production, so a mistake comes back as text. */
-async function answer(work: () => Promise<Reply>): Promise<Reply> {
-  await requireStaff();
+async function answer(action: string, work: () => Promise<Reply>): Promise<Reply> {
+  await requireStaff(`leads.${action}`);
   try { return await work(); } catch (error) {
     console.error("b1_leads: action failed", error);
     return { error: error instanceof Error ? error.message : "Something went wrong" };
@@ -28,7 +28,7 @@ const cleanRows = (rows: unknown) => (Array.isArray(rows) ? rows : []).slice(0, 
 const cleanFile = (file: ListFile): ListFile => ({ name: line(file?.name, 200), rows: cleanRows(file?.rows) });
 
 export async function newBatch(city: string, input: BatchInput): Promise<Reply> {
-  return answer(async () => {
+  return answer("newBatch", async () => {
     const sql = db("b1_leads");
     const clean: BatchInput = {
       source: line(input.source, 40), keywords: line(input.keywords, 300), companies: whole(input.companies, 1, 200), credits: whole(input.credits, 1, 5000),
@@ -42,16 +42,16 @@ export async function newBatch(city: string, input: BatchInput): Promise<Reply> 
     return { campaign };
   });
 }
-export const checkAgain = async (campaign: string, companies: number, credits: number): Promise<Reply> => answer(async () => {
+export const checkAgain = async (campaign: string, companies: number, credits: number): Promise<Reply> => answer("checkAgain", async () => {
   await startCheckAgain(db("b1_leads"), String(campaign), { companies: whole(companies, 1, 200), credits: whole(credits, 1, 5000) });
   return { campaign };
 });
-export const endBatch = async (campaign: string): Promise<Reply> => answer(async () => { await endRun(db("b1_leads"), String(campaign)); return { campaign }; });
-export const newList = async (label: string, file: ListFile): Promise<Reply> => answer(async () => ({ source: await addList(db("b1_leads"), line(label, 100), cleanFile(file)) }));
-export const newListFile = async (source: string, file: ListFile): Promise<Reply> => answer(async () => { await replaceList(db("b1_leads"), String(source), cleanFile(file)); return { source }; });
-export const deleteList = async (source: string): Promise<Reply> => answer(async () => { await removeList(db("b1_leads"), String(source)); return { source }; });
+export const endBatch = async (campaign: string): Promise<Reply> => answer("endBatch", async () => { await endRun(db("b1_leads"), String(campaign)); return { campaign }; });
+export const newList = async (label: string, file: ListFile): Promise<Reply> => answer("newList", async () => ({ source: await addList(db("b1_leads"), line(label, 100), cleanFile(file)) }));
+export const newListFile = async (source: string, file: ListFile): Promise<Reply> => answer("newListFile", async () => { await replaceList(db("b1_leads"), String(source), cleanFile(file)); return { source }; });
+export const deleteList = async (source: string): Promise<Reply> => answer("deleteList", async () => { await removeList(db("b1_leads"), String(source)); return { source }; });
 
-export const connectSource = async (source: string, access: Record<string, string>): Promise<Reply> => answer(async () => {
+export const connectSource = async (source: string, access: Record<string, string>): Promise<Reply> => answer("connectSource", async () => {
   const fields = SERVICES[String(source)]?.fields;
   if (!fields) throw new Error("Unknown source");
   const clean = Object.fromEntries(fields.map((f) => [f.name, String(access?.[f.name] ?? "").trim()]));
@@ -59,5 +59,5 @@ export const connectSource = async (source: string, access: Record<string, strin
   await connect(db("b1_leads"), source, clean);
   return { source };
 });
-export const testSource = async (source: string): Promise<Reply> => answer(async () => { await testConnection(db("b1_leads"), String(source)); return { source }; });
-export const disconnectSource = async (source: string): Promise<Reply> => answer(async () => { await disconnect(db("b1_leads"), String(source)); return { source }; });
+export const testSource = async (source: string): Promise<Reply> => answer("testSource", async () => { await testConnection(db("b1_leads"), String(source)); return { source }; });
+export const disconnectSource = async (source: string): Promise<Reply> => answer("disconnectSource", async () => { await disconnect(db("b1_leads"), String(source)); return { source }; });

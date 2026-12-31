@@ -24,7 +24,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: No keys in the whole history
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact --no-banner
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run db:local
       - run: tests/check.sh
         env:
@@ -34,3 +37,4 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - run: npm run smoke

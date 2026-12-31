@@ -8,8 +8,8 @@ import { requireStaff } from "@/shared/require-staff";
 
 // Next.js hides thrown messages in production, so expected failures come back as text.
 type Result<T> = { value: T; error?: undefined } | { error: string; value?: undefined };
-async function attempt<T>(work: () => Promise<T>): Promise<Result<T>> {
-  await requireStaff();
+async function attempt<T>(action: string, work: () => Promise<T>): Promise<Result<T>> {
+  await requireStaff(`creative.${action}`);
   try {
     return { value: await work() };
   } catch (error) {
@@ -20,16 +20,16 @@ async function attempt<T>(work: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-export const plan = async (campaignId: string, types: Wish[]) => attempt(async () => (await planBatch(campaignId, types)).briefs);
-export const unfinished = async (campaignId: string) => attempt(() => openBriefs(campaignId));
-export const simulate = async (campaignId: string) => attempt(() => simulateWeek(campaignId));
-export const importResults = async (campaignId: string, csv: string) => attempt(() => saveResults(campaignId, csv));
-export const newAngle = async (angle: { label: string; idea: string; look: string; layout: string }) => attempt(() => addAngle(angle));
+export const plan = async (campaignId: string, types: Wish[]) => attempt("plan", async () => (await planBatch(campaignId, types)).briefs);
+export const unfinished = async (campaignId: string) => attempt("unfinished", () => openBriefs(campaignId));
+export const simulate = async (campaignId: string) => attempt("simulate", () => simulateWeek(campaignId));
+export const importResults = async (campaignId: string, csv: string) => attempt("importResults", () => saveResults(campaignId, csv));
+export const newAngle = async (angle: { label: string; idea: string; look: string; layout: string }) => attempt("newAngle", () => addAngle(angle));
 
 async function city(campaignId: string) {
   const campaign = (await listCampaigns()).find((c) => c.id === campaignId);
   if (!campaign) throw new Error("This city does not exist");
   return campaign;
 }
-export const filesToLoad = async (campaignId: string, rows: Row[]) => attempt(async () => missingFiles(await city(campaignId), rows));
-export const loadAdsFrom = async (campaignId: string, rows: Row[]) => attempt(async () => saveAds(await city(campaignId), rows));
+export const filesToLoad = async (campaignId: string, rows: Row[]) => attempt("filesToLoad", async () => missingFiles(await city(campaignId), rows));
+export const loadAdsFrom = async (campaignId: string, rows: Row[]) => attempt("loadAdsFrom", async () => saveAds(await city(campaignId), rows));

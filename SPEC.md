@@ -35,7 +35,7 @@ The tables in `supabase/migrations/*_core.sql` are the source of truth for colum
 8. **Say what is simulated.** Set `is_simulated` on events, runs and metrics.
 9. **Keep personal data out of events**, `summary` fields, logs and run stats. Pass ids. If your table holds personal data, reference `core.contact (id) on delete cascade`, so that erasing a person works.
 10. **The browser never talks to the database.** Only server code does, through `db("<build>")` from `shared/db.ts`, and secrets stay in environment variables.
-11. **Only the lead magnet is public.** `proxy.ts` asks for `CONSOLE_PASSWORD` on every path outside `/b4_inbound`. Also call `requireStaff()` from `shared/require-staff.ts` first in every server action and route handler that is not public, because a server action can be reached from any path.
+11. **Only the lead magnet is public.** `proxy.ts` asks for `CONSOLE_PASSWORD` on every path outside `/b4_inbound`. Also call `requireStaff("build.action")` from `shared/require-staff.ts` first in every server action and route handler that is not public, because a server action can be reached from any path. The name is noted in `b0_console.activity` together with who signed in; leave it out for steps that only read or repeat.
 12. **Show every page in German and English.** Write staff texts as `t("English text")` and add the German to `app/language/de.ts`; a missing text fails the type check. `t` comes from `getT()` (`app/language/server.ts`) or `useT()` (`app/language/client.tsx`). Wrap text from the database in `t.stored()`. Keep saving English. Public pages use `LanguageLinks` and set no cookie. A draft in another language can carry an English reading version as `english_subject` and `english_body` in the `preview` of its `core.approval` row; the approved text stays the original.
 13. **Use the shared look on staff pages.** Colours, buttons, forms, cards, tags and tabs come from `app/globals.css`, which follows bellabona.com. Read `app/DESIGN.md` before you style a page, and never write a colour code in a build's CSS that has a name there. A new staff page also gets a line in `app/shell.tsx`.
 
@@ -48,7 +48,7 @@ The tables in `supabase/migrations/*_core.sql` are the source of truth for colum
 | Change score weights, brand rules or a provider | Edit `core.setting`; add a `campaign_id` to change one city only | No |
 | Store a new attribute of a company | Add a `fact_key` row in `core.vocab`, then write to `core.fact` | No |
 | Add a new kind of event | Insert an `event_type` row with its required data keys | No |
-| Change a build's own tables | Migration in that build's name | Only that build |
+| Change a build's own tables | Migration in that build's name. A new table needs `enable row level security`; the owner keeps full access | Only that build |
 | Throw a build away | `drop schema <build> cascade;` | Only that build |
 | Add a build | `select core.register_build('b5_referral', 'Referral');` in a `core` migration, plus any `core` columns it must write. Also add its name to `BUILDS` in `shared/db.ts`, and a `builds/<build>/package.json` | Adds only |
 | Add something to `core` | See below | Adds only |
@@ -57,7 +57,7 @@ The tables in `supabase/migrations/*_core.sql` are the source of truth for colum
 
 1. Write a separate migration named `<timestamp>_core_<what>.sql`, on its own branch. The project owner approves it.
 2. Only add. Never rename, remove or change the type of a column. A new required column needs a default. To replace a column, add the new one and leave the old one in place.
-3. Give new tables and columns explicit grants. Nothing is readable or writable by default.
+3. Turn on row level security for a new table, with a policy for `builds` or, for personal data, `builds_contacts`. Give new tables and columns explicit grants. Nothing is readable or writable by default.
 4. Run `tests/check.sh --accept-core`, commit the new baseline, and raise `contract_version`: 1.1.0 for an addition. A 2.0.0 would mean every build has to change, so avoid it.
 
 **Changing an event.** Adding an optional key is fine. If the meaning changes, create a new type such as `call.completed.v2` and keep sending the old one until nobody reads it.
@@ -132,6 +132,7 @@ Before a draft counts as ready, insert a row in `core.approval` with its `subjec
 
 - Call outside services only through the interfaces in `shared/ports.ts`. Adapters live in your build folder, and the `providers` setting picks one, so changing a voice or image service changes no other code.
 - Long jobs run in small steps, because hosted functions have a time limit. Save progress in `core.run.cursor` and continue from there.
+- Call `assertBudget("<build>")` from `shared/budget.ts` before every paid AI request. It enforces the `limits` setting.
 - Open a `core.run` for each job and record `cost_usd`. The budget page adds these up through `core.v_build_cost`.
 - Store files at `<build>/<campaign key>/<file>` and save only the path in the database. Use `shared/files.ts`:
 
@@ -163,4 +164,4 @@ Needs PostgreSQL 16 or newer. The tests run on PostgreSQL 16 and 17 as an ordina
 5. Set `CONSOLE_PASSWORD`. Without it, a deployed app refuses everything except the lead magnet.
 6. Do not add `core` or build schemas to Supabase's exposed API schemas.
 
-Before each merge, run `npm run db:local`, the `tests/check.sh` command it prints, `npm test`, `npm run typecheck` and `npm run build`. GitHub runs the same checks on every pull request.
+Before each merge, run `npm run db:local`, the `tests/check.sh` command it prints, `npm test`, `npm run typecheck`, `npm run build` and `npm run smoke`. GitHub runs the same checks on every pull request.

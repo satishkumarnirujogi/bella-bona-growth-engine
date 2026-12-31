@@ -1,4 +1,5 @@
 import "server-only";
+import { assertBudget } from "@/shared/budget";
 import type { ChatMessage, Costed, FileData, ImageProvider, SpeechProvider, TranscriptionProvider, VideoProvider } from "@/shared/ports";
 
 // Adapter for OpenRouter. The "providers" setting can replace any model without a code change:
@@ -22,6 +23,7 @@ const SPEECH_USD_PER_CHARACTER = 0.000015;
 async function call(path: string, body: object | null, timeoutMs: number): Promise<Response> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("OPENROUTER_API_KEY is not set");
+  if (body) await assertBudget("b3_creative");
   for (let attempt = 1; ; attempt++) {
     let problem: string;
     let retry = true;

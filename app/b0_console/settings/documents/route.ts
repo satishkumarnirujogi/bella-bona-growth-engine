@@ -4,7 +4,7 @@ import { requireStaff } from "@/shared/require-staff";
 
 /** Takes the file as the plain body. A route and not a server action, because those stop at 1 MB. */
 export async function PUT(request: Request) {
-  await requireStaff();
+  await requireStaff("console.settings.documents");
   const name = (new URL(request.url).searchParams.get("name") ?? "").replace(/\s+/g, " ").trim().slice(-120);
   if (!name) return new Response("Bad request", { status: 400 });
   try {

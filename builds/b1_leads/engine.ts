@@ -436,7 +436,7 @@ async function enrichStep(ctx: Context, cursor: Cursor): Promise<Progress | null
 }
 
 const showSources = (sources: Source[]) =>
-  sources.map((s, i) => `<source number="${i}" url="${s.url}" kind="${s.own ? "company website" : "other website"}">\n${s.text}\n</source>`).join("\n");
+  sources.map((s, i) => `<source number="${i}" url="${s.url}" kind="${s.own ? "company website" : "other website"}">\n${s.text.replace(/<\/?source/gi, "")}\n</source>`).join("\n");
 
 /** Returns the reason a company was turned down, or null when it was saved as a lead. */
 async function enrich(ctx: Context, c: Candidate): Promise<string | null> {

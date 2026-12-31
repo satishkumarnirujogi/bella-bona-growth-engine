@@ -38,22 +38,22 @@ export async function listLeadsToDraft(campaignId: string, missingSteps: boolean
 }
 
 export async function draft(leadId: string, options: DraftOptions): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.draft");
   return attempt(() => draftSequence(leadId, options));
 }
 
 export async function edit(messageId: string, subject: string | null, body: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.edit");
   return attempt(() => editMessage(messageId, subject, body));
 }
 
 export async function send(leadId: string, messageId?: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.send");
   return attempt(() => simulateSend(leadId, messageId));
 }
 
 export async function saveAppointment(bookingId: string, campaignId: string, form: FormData): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.saveAppointment");
   const text = (name: string) => String(form.get(name) ?? "").trim().slice(0, 1000) || null;
   return attempt(async () => {
     const [, day, hour] = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)/.exec(text("starts_at") ?? "") ?? [];
@@ -68,47 +68,47 @@ export async function saveAppointment(bookingId: string, campaignId: string, for
 }
 
 export async function cancelAppointment(bookingId: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.cancelAppointment");
   return attempt(() => cancelBooking(bookingId));
 }
 
 export async function writeConnectionNotes(campaignId: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.writeConnectionNotes");
   return attempt(() => writeNotes(campaignId));
 }
 
 export async function changeNote(leadId: string, body: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.changeNote");
   return attempt(() => editNote(leadId, body));
 }
 
 export async function tickNote(leadId: string, done: boolean): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.tickNote");
   return attempt(() => markNote(leadId, done));
 }
 
 export async function saveGoogleClient(id: string, secret: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.saveGoogleClient");
   return attempt(() => saveClient(String(id).trim(), String(secret).trim()));
 }
 
 export async function disconnectGoogle(): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.disconnectGoogle");
   return attempt(disconnect);
 }
 
 export async function sendMail(messageId: string, address: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.sendMail");
   return attempt(() => sendEmail(messageId, address));
 }
 
 export async function sendTest(messageId: string): Promise<Result> {
-  await requireStaff();
+  await requireStaff("outreach.sendTest");
   return attempt(() => sendTestToOurselves(messageId));
 }
 
 export async function call(leadId: string, options: { language: string; persona: string; voice: string; requested: boolean }): Promise<{ callId?: string; error?: string }> {
-  await requireStaff();
+  await requireStaff("outreach.call");
   try {
     return { callId: await startCall(leadId, options) };
   } catch (error) {
