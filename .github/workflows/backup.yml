@@ -17,7 +17,7 @@ jobs:
       SOURCE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: ready
         run: |
           if [ -n "$SOURCE_URL" ] && [ -n "$BACKUP_PASSPHRASE" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
