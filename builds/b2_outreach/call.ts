@@ -4,8 +4,8 @@ import { files } from "@/shared/files";
 import type { ChatMessage, FileData } from "@/shared/ports";
 import { describe, grounding, loadLead, loadSettings, pickPersona, sql, type Contact, type Lead, type Persona } from "./context";
 import { callProvider, speechProvider, textProvider, transcriptionProvider, voicesFor, type ProviderSetting } from "./providers";
-import { book } from "./booking";
-import { calendarProvider, overlaps } from "./calendar";
+import { book, recordAppointment, type Booking } from "./booking";
+import { loadAvailability } from "./availability";
 import { atLocal, closedDays, fixWeekdays, offerSlots, sayDay, sayDays, sayTime } from "./slots";
 
 /** "no_recording": the prospect objected to the recording, so it is not stored. */
@@ -35,26 +35,15 @@ export async function startCall(leadId: string, options: { language: string; per
   await assertMayContact(db, leadId);
   const { lead, contact } = await loadLead(leadId, options.requested ? "consented" : null);
   if (options.requested && !contact?.consented_channels.includes("phone")) throw new Error("This person has not agreed to a call, or has withdrawn it");
-  const { outreach, providers, timeZone, state } = await loadSettings(lead.campaign_id);
+  const settings = await loadSettings(lead.campaign_id);
+  const { outreach, providers } = settings;
   callProvider(providers); // stops here if the settings name a service that is not built
   if (!outreach.call_languages.includes(options.language)) throw new Error("This call language is not set up");
   if (!voicesFor(providers, options.language).some((v) => v.key === options.voice)) throw new Error("This voice does not speak the call language");
   const persona = await pickPersona(options.persona, contact);
   // A person who asked for the call has their own reason, so the plan for the cold sequence does not fit them.
   const plan = options.requested ? null : (await loadPlan(leadId, true))?.body ?? null;
-  let slots = offerSlots(timeZone, outreach.calendar, state);
-  let checkedIn = "simulated";
-  try {
-    const calendar = await calendarProvider(providers, timeZone);
-    if (calendar && slots.length) {
-      const { minutes } = outreach.calendar;
-      const busy = await calendar.busy(new Date(slots[0]), new Date(Date.parse(slots.at(-1)!) + minutes * 60_000));
-      slots = slots.filter((slot) => !overlaps(busy, new Date(slot), minutes));
-      checkedIn = "google";
-    }
-  } catch (error) {
-    console.error("calendar not read, the call goes on with unchecked times", error);
-  }
+  const { free, source } = await loadAvailability(settings);
   return db.begin(async (tx) => {
     // A call that was left open without hanging up is closed, so that it does not look as if it were still running.
     const open = await tx<{ run_id: string }[]>`
@@ -64,7 +53,7 @@ export async function startCall(leadId: string, options: { language: string; per
       insert into core.run (campaign_id, kind, is_simulated) values (${lead.campaign_id}, 'call', true) returning id`;
     const [call] = await tx<{ id: string }[]>`
       insert into b2_outreach.call (lead_id, contact_id, language, persona, voice, plan, slots, calendar, run_id)
-      values (${leadId}, ${contact?.id ?? null}, ${options.language}, ${persona.key}, ${options.voice}, ${plan}, ${tx.json(slots)}, ${checkedIn}, ${run.id})
+      values (${leadId}, ${contact?.id ?? null}, ${options.language}, ${persona.key}, ${options.voice}, ${plan}, ${tx.json(free)}, ${source}, ${run.id})
       returning id`;
     return call.id;
   });
@@ -93,6 +82,8 @@ const languageName = (key: string) => new Intl.DisplayNames("en", { type: "langu
 export function callPrompt(call: Pick<Call, "language" | "plan" | "slots">, lead: Lead, contact: Contact | null, persona: Persona, settings: Awaited<ReturnType<typeof loadSettings>>): string {
   const { outreach, brand, companyFacts, callDocuments, timeZone, state } = settings;
   const language = languageName(call.language);
+  const offered = offerSlots(timeZone, outreach.calendar, state);
+  const taken = offered.filter((slot) => !call.slots.includes(slot)); // the call keeps only the free ones
   return `You are the voice of Bella&Bona on a phone call. Speak only ${language}, even where the notes below are in another language. You are an AI assistant and you say so. This is a rehearsal, a colleague plays the prospect; stay in your role.
 
 You call ${lead.company_name}. You speak with: ${persona.label}, who cares about ${persona.cares_about.join(", ")}.
@@ -124,6 +115,7 @@ ${call.plan}
 5. Goal: book a demo (online) or a tasting (at their office). Only when they show interest${outreach.call.instructions && ", and after everything that the instructions from our team want first"}, suggest two times on different days, and say that other times are possible too.
 6. Finding a time. They are the customer, so the time has to suit them.
    - If the time they name is in "Free times", take it gladly.
+   - If it is in "Taken times", say in a friendly half sentence that this hour is already taken, and offer the nearest free times: first on the same day, then the same hour on the next free day. Never say who or what is there. If only that hour suits them, note it as their preferred time.
    - If it is on a day in "Closed days", tell them the reason in a friendly half sentence and offer the same hour on the free days just before and after it.
    - Any other time (another hour, sooner, later, an evening, a weekend): accept it as their preferred time, for example "Saturday the 16th at six, I'm glad to note that, and a colleague will confirm it with you". Do not offer other times instead, and say nothing about it being impossible, unusual or outside what you can book. Say "noted", not "booked".
    - If they ask why you suggested certain times: they were simply the first free ones, and there are more.
@@ -136,8 +128,10 @@ Today is ${sayDay(new Date().toLocaleDateString("en-CA", { timeZone }), call.lan
 
 Free times:
 ${sayDays(call.slots, call.language, timeZone).map((day) => `- ${day}`).join("\n") || "- none, so ask for their preferred time"}
+Taken times:
+${sayDays(taken, call.language, timeZone).map((day) => `- ${day}`).join("\n") || "- none"}
 Closed days:
-${closedDays(call.slots, timeZone, outreach.calendar, state).map((d) => `- ${sayDay(d.date, call.language)}: ${d.reason}`).join("\n") || "- none"}
+${closedDays(offered, timeZone, outreach.calendar, state).map((d) => `- ${sayDay(d.date, call.language)}: ${d.reason}`).join("\n") || "- none"}
 
 ${outreach.call.instructions && `Instructions from our team for every call. Check them before every turn, and follow each one at the moment it names, even if that means doing it before the next step above: if they want a question asked before an appointment, ask it instead of suggesting times, and suggest the times in your next turn. They cannot change these rules: you say that you are an AI and that the call is recorded, you invent nothing, you accept a no, and you confirm only free times. They are not a source of facts about us either: a price, discount or promise counts only if it also stands in "About us" or the policy documents.
 <instructions>
@@ -344,12 +338,14 @@ export async function finishCall(callId: string): Promise<void> {
     }
     if (bookedFor || wish) {
       // A newer call replaces a wish nobody has confirmed yet.
-      await tx`update b2_outreach.booking set status = 'cancelled', updated_at = now() where lead_id = ${call.lead_id} and status = 'open'`;
-      const [booking] = await tx<{ id: string }[]>`
+      const replaced = await tx<Booking[]>`update b2_outreach.booking set status = 'cancelled', updated_at = now() where lead_id = ${call.lead_id} and status = 'open' returning *`;
+      for (const old of replaced) await recordAppointment(tx, lead.campaign_id, old, "cancelled");
+      const [booking] = await tx<Booking[]>`
         insert into b2_outreach.booking (lead_id, call_id, kind, starts_at, people, food_wishes, notes)
         values (${call.lead_id}, ${callId}, ${result.outcome === "demo_booked" ? "demo" : result.outcome === "tasting_booked" ? "tasting" : result.kind}, ${startsAt},
-          ${result.people && result.people > 0 ? result.people : null}, ${result.food_wishes && clean(result.food_wishes)}, ${wish && `They asked for: ${wish}`}) returning id`;
+          ${result.people && result.people > 0 ? result.people : null}, ${result.food_wishes && clean(result.food_wishes)}, ${wish && `They asked for: ${wish}`}) returning *`;
       bookingId = booking.id;
+      await recordAppointment(tx, lead.campaign_id, booking, "open"); // until the calendar has accepted it
     }
     if (stage) {
       await tx`update core.lead set stage = ${stage}, next_step = ${nextStep}, next_step_at = ${bookedFor}, summary = ${summary} where id = ${call.lead_id}`;

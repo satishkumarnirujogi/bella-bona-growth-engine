@@ -13,6 +13,7 @@ const PAGES = [
   ["/b0_console/companies", "Companies"],
   ["/b1_leads", "Lead engine"],
   ["/b2_outreach", "Outreach"],
+  ["/b2_outreach/calendar", "Calendar"],
   ["/b3_creative", "Creative engine"],
   ["/b4_inbound/inbox", "Lead magnet inbox"],
   ["/costs", "Costs"],

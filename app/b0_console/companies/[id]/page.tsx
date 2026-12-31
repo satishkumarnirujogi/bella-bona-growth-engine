@@ -23,7 +23,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [t, stages, company] = await Promise.all([getT(), listStages(), loadCompany(id)]);
   if (!company) notFound();
-  const { lead, contacts, tasks, timeline } = company;
+  const { lead, contacts, tasks, appointments, timeline } = company;
   const block = await blockOf(lead.company_id);
   const reasons = PICKABLE.map((key) => ({ key, label: t(reasonLabel(key)) }));
   const { general_email: email, linkedin_page: linkedin, headcount_onsite: size, has_canteen: canteen, lunch_solution: lunch } = lead.facts;
@@ -110,6 +110,21 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <h2>{t("Next step")}</h2>
             <NextStep key={`${lead.next_step}${lead.next_step_at?.getTime()}`} leadId={id} step={lead.next_step ?? ""} shown={lead.next_step ? t.stored(lead.next_step) : ""} day={lead.next_step_at ? isoDay(lead.next_step_at) : ""} />
           </section>
+          {appointments.length > 0 && (
+            <section className={css.panel}>
+              <h2>{t("Appointments")}</h2>
+              {appointments.map((a) => (
+                <p key={a.booking_id}>
+                  <strong>{a.kind === "demo" ? t("Demo") : t("Tasting")}</strong>, {a.starts_at ? show(a.starts_at) : t("no time yet")}{" "}
+                  {a.status === "booked" ? <span className="tag good">{t("Booked")}</span> : <span className="tag wait">{t("Wished, please confirm")}</span>}
+                </p>
+              ))}
+              <div className="actions">
+                <Link className="button small" href={`/b2_outreach/lead/${id}#call`}>{t("Check or change")}</Link>
+                <Link className="button small" href={`/b2_outreach/calendar?campaign=${encodeURIComponent(lead.campaign_key)}`}>{t("Open the calendar")}</Link>
+              </div>
+            </section>
+          )}
           <section className={css.panel}>
             <h2>{t("Tasks")}</h2>
             {open.length === 0 && <p className={css.muted}>{t("No open tasks")}</p>}

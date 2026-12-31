@@ -1,5 +1,6 @@
 "use client";
 import { startTransition as startSave, useActionState, useState } from "react";
+import Link from "next/link";
 import { useT } from "@/app/language/client";
 import type { Text } from "@/app/language";
 import type { Settings } from "@/builds/b0_console/settings";
@@ -68,9 +69,10 @@ export function SettingsForm({ settings: { prices, facts, call, calendar, linked
         </div>
       </section>
 
-      <section>
+      <section id="appointments">
         <h2>{t("Appointments")}</h2>
-        <p>{t("The times the agent may offer for a demo or tasting. Weekends and public holidays are left out by themselves.")}</p>
+        <p>{t("Our rules for the times the agent may offer for a demo or tasting. Weekends and public holidays are left out by themselves. The calendar then takes out the times when we are busy.")}</p>
+        <p><Link className="button small" href="/b2_outreach/calendar">{t("See the free times")}</Link></p>
         <div className={css.fields}>
           {field("Notice in working days", "lead_days", calendar.lead_days, { inputMode: "numeric" }, "With 2, a call on Monday offers Wednesday first.")}
           {field("Days to choose from", "working_days", calendar.working_days, { inputMode: "numeric" }, "Working days, counted from the first appointment.")}

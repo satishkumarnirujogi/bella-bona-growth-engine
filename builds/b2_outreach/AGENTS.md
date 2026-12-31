@@ -44,7 +44,9 @@ Recommended on 2026-12-29: Retell AI (paid per minute, no monthly fee, data proc
 
 ## The calendar and the booking form
 
-- Every working day in the window of `slots.ts` counts as free. Once somebody connects a Google account on `/b2_outreach` (`google.ts`), busy times from its main calendar are taken out first (`calendar.ts`). If it can't be read, the call goes on with unchecked times and `call.calendar` says `simulated`.
+- `availability.ts` is the one answer to "when are we free?". The call and the page `/b2_outreach/calendar` both use it: the times of `slots.ts` (rules from the settings), less the busy times of the connected Google account (`google.ts`, `calendar.ts`), less the appointments booked in this app. If Google can't be read, the call goes on without its busy times and `call.calendar` says `simulated`.
+- The agent gets the free times, the taken times and the closed days with their reason, so it can offer the nearest free time.
+- Every change of a booking sends `appointment.changed`. The company page of `b0_console` shows the newest one of each booking.
 - The OAuth client and the lasting access are stored encrypted in `b2_outreach.google_account`, one row for the whole app. When Google ends the access, the row loses its token and the page offers to connect again.
 - Another calendar, such as Outlook, is one more `CalendarProvider`, chosen with `providers.calendar.adapter`.
 - A call that ends with a time fills a `booking`. A free time is booked at once. Any other time is a wish (`status = 'open'`) until a person confirms the form. Nothing is stored before the calendar has accepted the time.
