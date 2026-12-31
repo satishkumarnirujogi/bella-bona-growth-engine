@@ -1,6 +1,7 @@
 import { stored, templates, ui } from "./de";
 
-export const LANGUAGES = { de: "Deutsch", en: "English" } as const;
+export const LANGUAGES = { en: "EN", de: "DE" } as const;
+export const LANGUAGE_NAMES = { en: "English", de: "Deutsch" } as const; // shown when pointing at the short label
 export type Lang = keyof typeof LANGUAGES;
 export type Text = keyof typeof ui;
 type Values = Record<string, string | number>;
