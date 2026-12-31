@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useT } from "@/app/language/client";
 import type { Format, Platform } from "@/builds/b3_creative/config";
 import { MAX_FILE, openFiles, PART_SIZE } from "@/builds/b3_creative/zip";
-import { filesToLoad, importResults, loadAdsFrom, newAngle, plan, simulate, unfinished } from "./actions";
+import { deleteAd, filesToLoad, importResults, loadAdsFrom, newAngle, plan, restoreAd, simulate, unfinished } from "./actions";
 import css from "./creative.module.css";
 
 type Option = { key: string; label: string };
@@ -152,6 +152,23 @@ function useAction() {
   }
   const note = message && <p role={message.bad ? "alert" : "status"} className={message.bad ? css.error : css.status}>{message.bad ? t.stored(message.text) : message.text}</p>;
   return { busy, run, note };
+}
+
+/** Asks once before an ad is deleted. A deleted ad waits under "Deleted ads" and can be brought back. */
+export function Delete({ adKey, name, hidden }: { adKey: string; name: string; hidden: boolean }) {
+  const t = useT();
+  const { busy, run, note } = useAction();
+  const [asking, setAsking] = useState(false);
+  if (hidden) return <><button type="button" className={css.quiet} disabled={busy} aria-label={t("Bring back {name}", { name })} onClick={() => run(() => restoreAd(adKey), () => t("Brought back"))}>{t("Bring back")}</button>{note}</>;
+  if (!asking) return <button type="button" className={css.quiet} aria-label={t("Delete {name}", { name })} onClick={() => setAsking(true)}>{t("Delete")}</button>;
+  return (
+    <div role="group" className={css.ask} onKeyDown={(e) => { if (e.key === "Escape") setAsking(false); }}>
+      <span>{t("Delete this ad?")}</span>
+      <button type="button" disabled={busy} onClick={async () => { if (await run(() => deleteAd(adKey), () => t("Deleted"))) setAsking(false); }}>{t("Yes, delete")}</button>
+      <button type="button" autoFocus className={css.quiet} disabled={busy} onClick={() => setAsking(false)}>{t("Cancel")}</button>
+      {note}
+    </div>
+  );
 }
 
 export function Results({ campaignId }: { campaignId: string }) {

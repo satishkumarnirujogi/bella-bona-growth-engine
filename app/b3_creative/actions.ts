@@ -4,6 +4,7 @@ import { addAngle } from "@/builds/b3_creative/angles";
 import { openBriefs, planBatch, saveResults, simulateWeek, type Wish } from "@/builds/b3_creative/batch";
 import { listCampaigns } from "@/builds/b3_creative/config";
 import { missingFiles, saveAds, type Row } from "@/builds/b3_creative/folder";
+import { hideAd } from "@/builds/b3_creative/gallery";
 import { requireStaff } from "@/shared/require-staff";
 
 // Next.js hides thrown messages in production, so expected failures come back as text.
@@ -25,6 +26,9 @@ export const unfinished = async (campaignId: string) => attempt("unfinished", ()
 export const simulate = async (campaignId: string) => attempt("simulate", () => simulateWeek(campaignId));
 export const importResults = async (campaignId: string, csv: string) => attempt("importResults", () => saveResults(campaignId, csv));
 export const newAngle = async (angle: { label: string; idea: string; look: string; layout: string }) => attempt("newAngle", () => addAngle(angle));
+
+export const deleteAd = async (key: string) => attempt("deleteAd", () => hideAd(key, true));
+export const restoreAd = async (key: string) => attempt("restoreAd", () => hideAd(key, false));
 
 async function city(campaignId: string) {
   const campaign = (await listCampaigns()).find((c) => c.id === campaignId);

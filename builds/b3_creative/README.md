@@ -37,6 +37,8 @@ npm run creatives -w builds/b3_creative -- import nuremberg <folder>
 
 `import` loads an exported folder into another database without paying for the ads again. The page can do the same: "Load finished ads" takes the folder as a zip file, or all its files at once, up to 10 MB per file. Set `APP_URL` before `export` to get full links in the list.
 
+"Delete" on an ad only hides it (`creative.hidden_at`): it leaves the lists, the export and "What works", and waits under "Deleted ads" to be brought back. Its files, results and costs stay, and an older version does not come back in its place.
+
 Needs `DATABASE_URL_B3_CREATIVE` and `OPENROUTER_API_KEY`, and the two Supabase variables for file storage. Tests: `npm test -w builds/b3_creative`.
 
 ## Good to know

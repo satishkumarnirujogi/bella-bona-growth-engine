@@ -21,7 +21,7 @@ export async function loadResults(campaignId: string): Promise<{ simulated: bool
            coalesce(sum(m.value) filter (where m.metric = 'spend_eur'), 0)::float as spend
       from b3_creative.creative c join b3_creative.brief b on b.id = c.brief_id
       join core.metric m on m.subject_type = 'creative' and m.subject_key = c.key and m.campaign_id = b.campaign_id and m.is_simulated = ${!real}
-     where b.campaign_id = ${campaignId} group by c.key, b.id`;
+     where b.campaign_id = ${campaignId} and c.hidden_at is null group by c.key, b.id`;
   return { simulated: !real, ads: judge(rows), byAngle: groupBy(rows, "angle"), byPersona: groupBy(rows, "persona") };
 }
 
@@ -126,7 +126,7 @@ export async function simulateWeek(campaignId: string): Promise<number> {
   const db = sql();
   const ads = await db<{ key: string; angle: string; persona: string; format: Format }[]>`
     select c.key, b.angle, b.persona, b.format from b3_creative.creative c join b3_creative.brief b on b.id = c.brief_id
-     where b.campaign_id = ${campaignId} and c.qc_status = 'passed'`;
+     where b.campaign_id = ${campaignId} and c.qc_status = 'passed' and c.hidden_at is null`;
   // Steady pseudo-random numbers: the same ad always gets the same luck.
   const luck = (seed: string) => createHash("sha256").update(seed).digest().readUInt32BE(0) / 2 ** 32;
   const day = new Date().toISOString().slice(0, 10);
