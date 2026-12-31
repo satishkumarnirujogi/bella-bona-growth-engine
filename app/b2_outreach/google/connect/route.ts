@@ -7,7 +7,7 @@ import { siteOrigin } from "../origin";
 
 /** Sends the person to Google. The cookie proves on the way back that this browser started it. */
 export async function GET() {
-  await requireStaff();
+  await requireStaff("outreach.google.connect");
   if (!(await googleAccount()).ready) redirect("/b2_outreach?google=client#connections");
   const state = randomBytes(24).toString("base64url");
   const origin = await siteOrigin();

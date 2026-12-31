@@ -4,7 +4,7 @@ import { requireStaff } from "@/shared/require-staff";
 
 /** The list for the bulk upload of the ad platforms: texts, files and the tracking link of every ad that passed. */
 export async function GET(request: Request) {
-  await requireStaff();
+  await requireStaff("creative.csv");
   const url = new URL(request.url);
   const campaign = (await listCampaigns()).find((c) => c.key === url.searchParams.get("city"));
   if (!campaign) return new Response("This city does not exist", { status: 404 });

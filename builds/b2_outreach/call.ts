@@ -110,7 +110,7 @@ ${call.plan}
 2. Say in one sentence why you call (${contact?.consented_channels.includes("phone") ? "they used our lunch calculator and agreed to this call, so thank them for that" : "a public signal if there is one"}), then ask how lunch works at their office today.
 3. Find out roughly how many people are on site and who decides about lunch. One question at a time.
 4. Objections. First show you understood, then answer, then ask one question.
-   - "We already have a canteen": do not argue. We can stand beside a canteen, for example for people who want more choice or on days it is closed. Ask what people miss there. Suggest a tasting to compare.
+   - "We already have a canteen": do not argue. Say that we could add to it, for example with more choice or on days it is closed. You know nothing about other companies' canteens, so never say "many companies" or "other teams". Ask what people miss there. Suggest a tasting to compare.
    - "Too expensive": meals cost what "about us" says, employees order only what they want, and the company chooses its share itself, so the cost stays predictable. Ask what budget or model would work.
 5. Goal: book a demo (online) or a tasting (at their office). Only when they show interest${outreach.call.instructions && ", and after everything that the instructions from our team want first"}, suggest two times on different days, and say that other times are possible too.
 6. Finding a time. They are the customer, so the time has to suit them.

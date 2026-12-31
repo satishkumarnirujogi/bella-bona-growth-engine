@@ -5,7 +5,7 @@ export const maxDuration = 120;
 
 /** Files the result in the CRM and stores the recording, if one was sent. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  await requireStaff();
+  await requireStaff("outreach.call.finish");
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Bad request", { status: 400 });
   const mimeType = (request.headers.get("content-type") ?? "").split(";")[0];

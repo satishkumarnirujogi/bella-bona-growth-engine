@@ -11,6 +11,6 @@
   "type": "module",
   "scripts": {
     "leads": "tsx --conditions=react-server cli.ts",
-    "test": "tsx --test engine.test.ts"
+    "test": "tsx --conditions=react-server --test engine.test.ts"
   }
 }

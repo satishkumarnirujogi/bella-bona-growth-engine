@@ -1,0 +1,38 @@
+name: backup
+# Every night: save the database, prove that it restores, and keep the encrypted file for 30 days.
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   BACKUP_DATABASE_URL  Supabase > Connect > Session pooler (port 5432), with the database password
+#   BACKUP_PASSPHRASE    a long random text. Without it nobody can open a backup, so keep a copy in a password manager
+on:
+  schedule:
+    - cron: "40 1 * * *" # 2:40 in German winter time
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ready
+        run: |
+          if [ -n "$SOURCE_URL" ] && [ -n "$BACKUP_PASSPHRASE" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::No backup was made. Add the secrets BACKUP_DATABASE_URL and BACKUP_PASSPHRASE."; fi
+      - if: steps.ready.outputs.yes
+        run: |
+          docker run -d --name pg --network host -e POSTGRES_PASSWORD=postgres -v "$PWD:/work" -w /work postgres:17
+          until docker exec pg pg_isready -h localhost -q; do sleep 1; done
+          docker exec -e SOURCE_URL -e TEST_URL=postgresql://postgres:postgres@localhost:5432/postgres pg supabase/backup/run.sh backup.dump
+          docker exec pg chmod 644 backup.dump
+          gpg --batch --symmetric --cipher-algo AES256 --passphrase-fd 3 --output backup.dump.gpg backup.dump 3<<<"$BACKUP_PASSPHRASE"
+      - if: steps.ready.outputs.yes
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-${{ github.run_id }}
+          path: backup.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

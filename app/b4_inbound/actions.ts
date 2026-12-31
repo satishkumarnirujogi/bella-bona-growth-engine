@@ -21,7 +21,7 @@ export async function submitForm(raw: unknown) {
 
 /** Staff only: send a follow-up email that failed, or that waited for the mail login. */
 export async function resendEmail(form: FormData) {
-  await requireStaff();
+  await requireStaff("inbound.resendEmail");
   const id = String(form.get("id"));
   if (UUID.test(id)) await sendProposal(id);
   revalidatePath("/b4_inbound/inbox");
@@ -29,7 +29,7 @@ export async function resendEmail(form: FormData) {
 
 /** Staff only: look up companies that are still waiting, for example after a service was down. */
 export async function checkCompanies() {
-  await requireStaff();
+  await requireStaff("inbound.checkCompanies");
   await checkInboundCompanies();
   revalidatePath("/b4_inbound/inbox");
 }

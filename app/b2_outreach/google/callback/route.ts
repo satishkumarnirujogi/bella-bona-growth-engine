@@ -7,7 +7,7 @@ import { siteOrigin } from "../origin";
 
 /** Google sends the person back here. */
 export async function GET(request: NextRequest) {
-  await requireStaff();
+  await requireStaff("outreach.google.callback");
   const jar = await cookies();
   const expected = jar.get("google_state")?.value;
   jar.delete({ name: "google_state", path: CALLBACK });

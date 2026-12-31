@@ -761,6 +761,9 @@ export const ui = {
 
 /** English texts that other code saves in the database or sends as an error. If one changes there, it is simply shown in English. */
 export const stored: Record<string, string> = {
+  "The AI service is not available right now. Please try again in a minute.": "Der KI-Dienst ist gerade nicht erreichbar. Bitte versuch es in einer Minute noch einmal.",
+  "The monthly AI budget is used up. Raise it in the limits setting, or wait until next month.": "Das monatliche KI-Budget ist aufgebraucht. Erhöhe es in der Einstellung limits oder warte bis zum nächsten Monat.",
+  "Too many AI jobs in the last hour. Please try again later.": "Zu viele KI-Aufträge in der letzten Stunde. Bitte versuch es später noch einmal.",
   "Interested, call back": "Interessiert, zurückrufen",
   "Tasting booked": "Probeessen gebucht",
   "Tasting cancelled": "Probeessen abgesagt",

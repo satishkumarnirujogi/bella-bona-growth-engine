@@ -7,7 +7,7 @@ import { readForm, saveSettings } from "@/builds/b0_console/settings";
 import { requireStaff } from "@/shared/require-staff";
 
 export async function review(ids: string[], approve: boolean, note: string): Promise<void> {
-  await requireStaff();
+  await requireStaff("console.review");
   if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) throw new Error("Bad request");
   await decide(ids, approve === true ? "approved" : "rejected", await reviewer(), String(note ?? "").trim().slice(0, 1000) || null);
   revalidatePath("/messages");
@@ -16,7 +16,7 @@ export async function review(ids: string[], approve: boolean, note: string): Pro
 
 /** Next.js hides thrown messages in production, so a mistake in the form comes back as text. */
 export async function save(_before: unknown, form: FormData): Promise<{ saved?: true; error?: string }> {
-  await requireStaff();
+  await requireStaff("console.save");
   let settings;
   try { settings = readForm(form); } catch (error) { return { error: (error as Error).message }; }
   try {
@@ -30,7 +30,7 @@ export async function save(_before: unknown, form: FormData): Promise<{ saved?: 
 }
 
 export async function deleteDocument(id: string): Promise<void> {
-  await requireStaff();
+  await requireStaff("console.deleteDocument");
   await removeDocument(String(id));
   revalidatePath("/b0_console/settings");
 }

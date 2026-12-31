@@ -1,4 +1,5 @@
 import "server-only";
+import { assertBudget } from "@/shared/budget";
 import type {
   ChatMessage, Costed, FileData, SpeechProvider, TextProvider, TranscriptionProvider,
 } from "@/shared/ports";
@@ -47,22 +48,35 @@ export function voicesFor(setting: ProviderSetting, language: string, nativeFirs
   return (fitting.length ? fitting : VOICES.slice(0, 1)).map(({ key, label }) => ({ key, label }));
 }
 
+const UNAVAILABLE = "The AI service is not available right now. Please try again in a minute.";
+
+/** One more try after a short failure. A request that already used up a long time limit is not repeated, because the page would time out. */
 async function post(path: string, body: object, timeoutMs: number): Promise<Response> {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error("OPENROUTER_API_KEY is not set");
+  await assertBudget("b2_outreach");
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(BASE + path, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (response.ok) return response;
-    const detail = (await response.text()).slice(0, 300);
-    if (attempt === 3 || (response.status !== 429 && response.status < 500)) {
-      throw new Error(`OpenRouter ${path} answered ${response.status}: ${detail}`);
+    const started = Date.now();
+    let response: Response | null = null;
+    let problem: string;
+    try {
+      response = await fetch(BASE + path, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (response.ok) return response;
+      problem = `${response.status}: ${(await response.text()).slice(0, 300)}`;
+    } catch (error) {
+      problem = String(error);
     }
-    await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+    const passing = !response || response.status === 429 || response.status >= 500;
+    if (attempt === 2 || !passing || Date.now() - started > 30_000) {
+      console.error(`OpenRouter ${path} failed`, problem);
+      throw new Error(UNAVAILABLE);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
 

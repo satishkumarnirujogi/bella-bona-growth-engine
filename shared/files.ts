@@ -105,7 +105,7 @@ function connection() {
     headers.set("apikey", key);
     // Older service_role keys are JWTs and also go here. The newer sb_secret_ keys must not.
     if (!key.startsWith("sb_")) headers.set("authorization", `Bearer ${key}`);
-    const response = await fetch(`${url}/storage/v1/${path}`, { ...init, headers });
+    const response = await fetch(`${url}/storage/v1/${path}`, { ...init, headers, signal: AbortSignal.timeout(60_000) });
     if (!response.ok) throw new Error(`Storage ${response.status} for ${path}: ${await response.text()}`);
     return response;
   };

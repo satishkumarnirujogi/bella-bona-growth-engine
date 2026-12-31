@@ -13,7 +13,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --conditions=react-server --test tests/*.test.mjs",
+    "test": "node --conditions=react-server --test tests/*.test.mjs && npm test --workspaces --if-present",
+    "smoke": "node tests/smoke.mjs",
     "db:local": "bash tests/local_db.sh"
   },
   "dependencies": {

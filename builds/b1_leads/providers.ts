@@ -2,6 +2,7 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import type { ChatMessage, Costed, SearchProvider, TextProvider } from "../../shared/ports";
+import { assertBudget } from "../../shared/budget";
 import { json, ProviderError } from "./request";
 import { companyDatabase, type Access, type CompanyProvider } from "./databases";
 import { htmlToPage, type Page } from "./evidence";
@@ -94,6 +95,7 @@ function firecrawlSearch(country: string, meter: Meter): SearchProvider {
 function openrouterText(model: string): TextProvider {
   return {
     async complete(messages: ChatMessage[], jsonSchema?: object): Promise<Costed<string>> {
+      await assertBudget("b1_leads").catch((error) => { throw new ProviderError(error.message); }); // the batch can go on later
       const out = await json("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key("OPENROUTER_API_KEY")}` },

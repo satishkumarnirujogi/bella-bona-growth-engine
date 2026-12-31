@@ -6,7 +6,7 @@ import { AREAS, CREDIT_PLAN, creditPrice, loadCosts } from "../load";
 
 /** The numbers of the Costs page as an Excel file. Companies only, no names of people. */
 export async function GET(request: Request) {
-  await requireStaff();
+  await requireStaff("costs.export");
   const [t, costs] = await Promise.all([getT(), loadCosts(new URL(request.url).searchParams.get("campaign") ?? undefined)]);
   if (!costs) return new Response("Not found", { status: 404 });
   const day = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: TIME_ZONE });

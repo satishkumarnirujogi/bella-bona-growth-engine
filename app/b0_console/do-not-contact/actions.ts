@@ -13,7 +13,7 @@ const refresh = () => { for (const path of ["/b0_console", "/messages", "/b2_out
 
 /** Returns what is wrong with the form, if anything. */
 export async function add(form: FormData): Promise<Text | null> {
-  await requireStaff();
+  await requireStaff("console.add");
   const name = String(form.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
   const site = String(form.get("site") ?? "").trim().slice(0, 300);
   const domain = site ? toDomain(site) : null;
@@ -25,13 +25,13 @@ export async function add(form: FormData): Promise<Text | null> {
 }
 
 export async function addLead(leadId: string, form: FormData): Promise<void> {
-  await requireStaff();
+  await requireStaff("console.addLead");
   await addCompany(id(leadId), reason(form));
   refresh();
 }
 
 export async function remove(entryId: string): Promise<void> {
-  await requireStaff();
+  await requireStaff("console.remove");
   await removeEntry(id(entryId));
   refresh();
 }

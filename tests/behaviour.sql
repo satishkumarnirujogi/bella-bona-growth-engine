@@ -26,6 +26,17 @@ select pg_temp.must_fail('b1_leads', 'update core.lead set stage = ''booked''', 
 select pg_temp.must_fail('b3_creative', 'select * from core.contact', 'creative engine cannot see personal data');
 select pg_temp.must_fail('b2_outreach', 'update core.approval set status = ''approved''', 'a build cannot approve its own drafts');
 
+select pg_temp.ok(not exists (select from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where c.relkind = 'r' and not c.relrowsecurity and (n.nspname = 'core' or n.nspname ~ '^b[0-9]+_')), 'every table has row level security');
+create role t_stranger nologin;
+grant t_stranger to current_user with set true;
+grant usage on schema core, b2_outreach to t_stranger;
+grant select on core.contact, core.lead, core.setting, b2_outreach.message to t_stranger;
+set local role t_stranger;
+select pg_temp.ok((select count(*) from core.contact) + (select count(*) from core.lead) + (select count(*) from core.setting) + (select count(*) from b2_outreach.message) = 0,
+  'a login outside the builds sees no rows, even with a grant');
+reset role;
+
 -- 2. New city, new persona, new attribute: rows only, written by the console
 set local role b0_console;
 insert into core.campaign (key, city) values ('t_leipzig', 'Leipzig');
