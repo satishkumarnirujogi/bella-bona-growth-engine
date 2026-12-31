@@ -1,0 +1,22 @@
+.open { position: relative; display: block; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-small); background: var(--mist); overflow: hidden; }
+.small { flex: none; width: auto; }
+.small :is(img, video) { display: block; width: auto; max-width: 14rem; height: 11rem; object-fit: cover; }
+.expand { position: absolute; right: 0.45rem; bottom: 0.45rem; width: 1.9rem; height: 1.9rem; padding: 0.4rem; border-radius: 0.5rem; background: #fff; fill: none; stroke: var(--green-dark); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.open:hover .expand { background: var(--lime); }
+.play { position: absolute; inset: 0; margin: auto; width: 2.6rem; height: 2.6rem; border-radius: 50%; background: rgb(255 255 255 / 0.9); }
+.play::after { content: ""; position: absolute; left: 1.02rem; top: 0.8rem; border: solid transparent; border-width: 0.5rem 0 0.5rem 0.8rem; border-left-color: var(--green-dark); }
+.box { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: none; }
+.box::backdrop { background: rgb(0 0 0 / 0.75); }
+.stage { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+.stage :is(img, video) { max-width: calc(100vw - 9rem); max-height: calc(100dvh - 6rem); border-radius: var(--radius-small); }
+.stage p { position: absolute; bottom: 0.7rem; margin: 0; color: #fff; }
+.stage button { position: absolute; display: grid; place-items: center; width: 3rem; height: 3rem; padding: 0 0 0.25rem; border-radius: 50%; border: 0; background: #fff; color: var(--green-dark); font-size: 1.8rem; line-height: 1; }
+.stage button:disabled { opacity: 0.35; }
+.back { left: 1rem; }
+.next { right: 1rem; }
+.close { top: 1rem; right: 1rem; }
+@media (max-width: 48rem) {
+  .stage :is(img, video) { max-width: calc(100vw - 1.5rem); max-height: calc(100dvh - 11rem); }
+  .stage .back, .stage .next { bottom: 1.2rem; }
+  .stage p { bottom: 2rem; }
+}
