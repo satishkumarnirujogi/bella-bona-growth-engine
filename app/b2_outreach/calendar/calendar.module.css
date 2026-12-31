@@ -15,6 +15,14 @@
 .day ul { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
 .day li { padding: 0.35rem 0.6rem; border-radius: var(--radius-small); font-size: 0.9rem; overflow-wrap: anywhere; }
 .day time { font-variant-numeric: tabular-nums; }
+.page .slot { display: block; width: calc(100% + 1.2rem); min-height: 0; margin: -0.35rem -0.6rem; padding: 0.35rem 0.6rem; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.page .slot:hover { background: var(--lime); }
+.window { width: min(30rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; border: 0; border-radius: var(--radius); overflow-y: auto; }
+.window::backdrop { background: rgb(4 48 32 / 45%); }
+.form { display: grid; gap: 0.8rem; padding: 1.4rem; }
+.form h2, .form p { margin: 0; }
+.form label { display: grid; gap: 0.25rem; }
+.form :is(input, select, textarea) { width: 100%; min-width: 0; }
 .closed { margin: 0; padding: 0.6rem; border-radius: var(--radius-small); background: var(--mist); font-size: 0.9rem; }
 .closed small { display: block; color: var(--muted); }
 .scroll { composes: card from global; padding: 0.4rem 0.8rem; overflow-x: auto; }
