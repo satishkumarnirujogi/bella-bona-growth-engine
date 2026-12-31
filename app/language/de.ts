@@ -397,6 +397,7 @@ export const ui = {
   "You are": "Du bist",
   "Voice": "Stimme",
   "Use my microphone": "Mein Mikrofon verwenden",
+  "Stop the agent when I speak": "Agenten unterbrechen, wenn ich spreche",
   "Start call": "Anruf starten",
   "I am done speaking": "Ich bin fertig",
   "Hang up": "Auflegen",

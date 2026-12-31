@@ -30,6 +30,7 @@ export function CallPanel(props: {
   const { voices } = props.languages.find((l) => l.key === language)!;
   const voice = (voices.find((v) => v.key === picked) ?? voices[0]).key; // a voice that does not speak the language drops out
   const [microphone, setMicrophone] = useState(true);
+  const [interrupt, setInterrupt] = useState(true);
   const audio = useRef<CallAudio>(null);
   const live = useRef<{ id: string; lines: number; over: boolean }>(null);
 
@@ -38,12 +39,12 @@ export function CallPanel(props: {
   async function start() {
     setError(undefined); setLines([]); setDownload(undefined); setState("connecting");
     try {
-      const sound = (audio.current = new CallAudio());
+      const sound = (audio.current = new CallAudio(() => setState("speaking")));
       await sound.open(microphone); // must follow the click directly, or browsers keep sound blocked
       const { callId, error } = await startCall(props.leadId, { language, persona, voice, requested: props.request !== null });
       if (!callId) throw new Error(error);
       live.current = { id: callId, lines: 0, over: false };
-      await turn(null);
+      await converse(null);
     } catch (e) {
       const denied = e instanceof DOMException && e.name === "NotAllowedError";
       setError(denied ? "The browser blocked the microphone. Allow it, or untick the microphone and type instead." : message(e));
@@ -52,42 +53,76 @@ export function CallPanel(props: {
     }
   }
 
-  /** Sends what the prospect said and plays the answer. Then it listens again. */
-  async function turn(input: Blob | string | null) {
-    const call = live.current;
-    if (!call || call.over) return;
-    setState("thinking");
+  /** The conversation from one thing the prospect says to the end. Without a microphone it stops after the answer and waits for the next typed text. */
+  async function converse(input: Blob | string | null) {
+    const call = live.current, sound = audio.current;
+    if (!call || !sound) return;
+    let cut: number | undefined; // how much of the last answer was heard before the prospect spoke over it
+    let before = ""; // the first part of a sentence that the prospect has not finished
     let hangUp = false;
+    while (!call.over) {
+      setState("thinking");
+      // The opening can't be interrupted: everybody has to hear that this is an AI and that the call is recorded.
+      const interruption = sound.expectAnswer(interrupt && input !== null);
+      const answer = exchange(input, cut, before);
+      const played = answer.then(async (a) => {
+        if (a.type === "wait" && a.resume) sound.resume();
+        if (a.type === "said" || (a.type === "wait" && a.resume)) await sound.playedOut();
+      });
+      const interrupted = await Promise.race([played.then(() => false), interruption.then(() => true)]);
+      if (interrupted) setState("listening");
+      const spoken = interrupted ? await sound.listen() : null;
+      const a = await answer;
+      if (call.over) return;
+
+      if (a.type === "said") { hangUp = a.hangUp; before = ""; cut = undefined; }
+      if (a.type === "wait") { before = a.text; if (a.resume) cut = undefined; }
+      if (interrupted) {
+        if (!(spoken instanceof Blob)) return;
+        if (a.type === "said" || (a.type === "wait" && a.resume)) cut = sound.heard();
+        input = spoken;
+        continue;
+      }
+      if (hangUp && a.type !== "error" && !before) return finish();
+      setState("listening");
+      if (!sound.hasMicrophone) return;
+      const next = await sound.listen(before ? 2500 : undefined);
+      if (!next) return;
+      input = next === "timeout" ? before : next; // they paused and said no more, so that was all
+      if (next === "timeout") before = "";
+    }
+  }
+
+  /** Sends what the prospect said and queues the sound of the answer. */
+  async function exchange(input: Blob | string | null, cut: number | undefined, before: string): Promise<Answer> {
+    const call = live.current!, sound = audio.current!;
+    let answer: Answer = { type: "error" };
     try {
-      const response = await fetch(`/b2_outreach/call/${call.id}/turn?lines=${call.lines}`, {
+      const query = new URLSearchParams({ lines: String(call.lines), ...(cut !== undefined && { cut: String(cut) }), ...(before && { before }) });
+      const response = await fetch(`/b2_outreach/call/${call.id}/turn?${query}`, {
         method: "POST",
         headers: { "Content-Type": input instanceof Blob ? input.type : "text/plain; charset=utf-8" },
         body: input ?? "",
       });
       if (!response.ok || !response.body) throw new Error((await response.text()) || `Error ${response.status}`);
-      let playing = Promise.resolve();
       for await (const part of readParts(response.body)) {
-        if (call.over) return;
+        if (call.over) return answer;
         if (part.type === "error") throw new Error(part.message);
-        if (part.type === "heard" && part.text) setLines((all) => [...all, { who: "You", text: part.text }]);
-        if (part.type === "say" && part.text) setLines((all) => [...all, { who: "Agent", text: part.text }]);
-        if (part.type === "audio") {
-          setState("speaking");
-          const clip = Uint8Array.from(atob(part.data), (c) => c.charCodeAt(0));
-          playing = playing.then(() => audio.current!.play(clip.buffer));
+        if (part.type === "wait") answer = part;
+        if (part.type === "heard") setLines(part.lines.map((l) => ({ who: l.role === "agent" ? "Agent" : "You", text: l.text })));
+        if (part.type === "say") {
+          call.lines = part.lines;
+          answer = { type: "said", hangUp: false };
+          sound.newAnswer();
+          if (part.text) setLines((all) => [...all, { who: "Agent", text: part.text }]);
         }
-        if (part.type === "done") { call.lines = part.lines; hangUp = part.hangUp; }
+        if (part.type === "audio") sound.add(Uint8Array.from(atob(part.data), (c) => c.charCodeAt(0)).buffer, part.text.length + 1);
+        if (part.type === "done" && answer.type === "said") answer.hangUp = part.hangUp;
       }
-      await playing;
     } catch (e) {
       setError(message(e)); // the call stays open, so the prospect can simply repeat the sentence
     }
-    if (call.over) return;
-    if (hangUp) return finish();
-    setState("listening");
-    if (!audio.current?.hasMicrophone) return;
-    const spoken = await audio.current.listen();
-    if (spoken && !call.over) await turn(spoken);
+    return answer;
   }
 
   async function finish() {
@@ -129,6 +164,7 @@ export function CallPanel(props: {
             {voices.map((v) => <option key={v.key} value={v.key}>{t.stored(v.label)}</option>)}
           </select></label>
           <label><input type="checkbox" checked={microphone} onChange={(e) => setMicrophone(e.target.checked)} /> {t("Use my microphone")}</label>
+          {microphone && <label><input type="checkbox" checked={interrupt} onChange={(e) => setInterrupt(e.target.checked)} /> {t("Stop the agent when I speak")}</label>}
           <button className={css.primary} onClick={start}>{t("Start call")}</button>
         </div>
       )}
@@ -144,7 +180,7 @@ export function CallPanel(props: {
         <form className={css.bar} onSubmit={(e) => {
           e.preventDefault();
           const text = String(new FormData(e.currentTarget).get("text")).trim();
-          if (text) void turn(text);
+          if (text) void converse(text);
         }}>
           <input name="text" aria-label={t("Your answer")} placeholder={t("Type what the prospect says")} autoFocus autoComplete="off" />
           <button>{t("Say it")}</button>
@@ -155,6 +191,8 @@ export function CallPanel(props: {
     </div>
   );
 }
+
+type Answer = { type: "error" } | { type: "said"; hangUp: boolean } | { type: "wait"; text: string; resume: boolean };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 

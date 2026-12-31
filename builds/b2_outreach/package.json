@@ -10,7 +10,7 @@
   },
   "type": "module",
   "scripts": {
-    "test": "tsx --conditions=react-server --test --test-concurrency=1 do-not-contact.test.ts mail.test.ts google.test.ts availability.test.ts plan.test.ts injection.test.ts",
+    "test": "tsx --conditions=react-server --test --test-concurrency=1 do-not-contact.test.ts mail.test.ts google.test.ts availability.test.ts plan.test.ts injection.test.ts turn-taking.test.ts",
     "evals": "tsx --conditions=react-server evals/run.ts"
   }
 }
