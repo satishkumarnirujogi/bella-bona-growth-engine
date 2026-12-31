@@ -18,6 +18,8 @@ import { channelName } from "../b2_outreach/channel";
 import { CallSection } from "../b2_outreach/call-section";
 import { EditMessage, SendMessage, SyncEvents } from "../b2_outreach/controls";
 import { NoteTools } from "../b2_outreach/linkedin/controls";
+import { Viewer } from "../viewer";
+import { isAd, slidesOf, waitingAds, type WaitingAd } from "./ads";
 import { Decide, Keys } from "./decide";
 import { Companies, type Company as Listed } from "./list";
 import css from "./messages.module.css";
@@ -27,8 +29,9 @@ export const maxDuration = 120; // a practice call runs on this page
 export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getT())("Messages") });
 
 type T = Awaited<ReturnType<typeof getT>>;
-const VIEWS = { review: "To review", ready: "Ready to send", calls: "Calls", changes: "To change", sent: "Sent (trial)" } as const satisfies Record<string, Text>;
+const VIEWS = { review: "To review", ready: "Ready to send", calls: "Calls", changes: "To change", sent: "Sent (trial)", ads: "Ads" } as const satisfies Record<string, Text>;
 type View = keyof typeof VIEWS;
+const FORMATS = { static: "Image", carousel: "Carousel", video: "Video", audio: "Audio" } as const satisfies Record<string, Text>;
 /** One line of the list on the left. Lines with the same company stand together. */
 type Row = { id: string; lead_id: string | null; company: string; title: string; line: string; tag?: { text: string; tone: "wait" | "bad" }; heading?: string; query?: string };
 
@@ -56,15 +59,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const wanted = typeof query.id === "string" ? query.id : undefined;
   const [t, { groups, hidden }, decided, callers] = await Promise.all([getT(), listPending(), listDecided(), listCallers()]);
 
-  const drafts = groups.flatMap((group) => group.items.map((item) => ({ group, item })));
+  const drafts = groups.flatMap((group) => group.items.filter((item) => !isAd(item)).map((item) => ({ group, item })));
+  const ads = await waitingAds(groups);
   const by = (state: Item["state"]) => together(decided.filter((d) => d.state === state));
-  const counts: Record<View, number> = { review: drafts.length, ready: by("ready").length, calls: callers.requests.length + callers.planned.length, changes: by("changes").length, sent: by("sent").length };
+  const counts: Record<View, number> = { review: drafts.length, ready: by("ready").length, calls: callers.requests.length + callers.planned.length, changes: by("changes").length, sent: by("sent").length, ads: ads.length };
   const now = new Date();
   const line = (d: Item) => (d.kind === "note" ? t("LinkedIn connection note") : t("Step {n}: {channel}", { n: d.step!, channel: channelName(t, d.channel) }));
   const due = (d: { after: number | null; due_at: Date | null }): Row["tag"] =>
     d.after === null || (d.due_at && d.due_at <= now) ? undefined : { text: d.due_at ? t("From {day}", { day: day(t, d.due_at) }) : t("After step {n}", { n: d.after }), tone: "wait" };
   const rows: Row[] = view === "review"
     ? drafts.map(({ group, item }) => ({ id: item.subject_id, lead_id: group.lead_id, company: group.key, title: group.lead_id ? group.title : t.stored(group.title), line: group.lead_id ? what(t, item, group.title) : t.stored(item.title) }))
+    : view === "ads" ? ads.map(({ item, ad }) => ({ id: item.subject_id, lead_id: null, company: "", title: ad.hook, line: `${t(FORMATS[ad.format])}, ${platform(ad)}` }))
     : view === "calls" ? [
       ...callers.requests.map((r, i): Row => ({ id: r.lead_id, lead_id: r.lead_id, company: r.lead_id, title: r.company_name, line: r.contact_name, query: `&call=${r.language ?? "asked"}`, heading: i ? undefined : t("Calls people asked for"),
         tag: r.blocked ? { text: t("Do not contact"), tone: "bad" } : { text: r.due_at <= now ? t("Due now") : day(t, r.due_at), tone: "wait" } })),
@@ -90,29 +95,31 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const next = moved ? rows[0] : rows[index + 1], before = rows[index - 1];
   const leadId = elsewhere ?? moved?.lead_id ?? current?.lead_id ?? null;
   const draft = view === "review" && current ? drafts[index] : undefined;
-  const shown = moved ?? (view !== "review" && view !== "calls" ? by(view)[index] : undefined);
+  const ad = view === "ads" && current ? ads[index] : undefined;
+  const shown = moved ?? (view !== "review" && view !== "calls" && view !== "ads" ? by(view)[index] : undefined);
 
-  let panel: ReactNode = <p>{view === "review" ? t("Nothing is waiting for you.") : view === "ready" ? t("Nothing is waiting to be sent. Messages appear here once they are approved.") : t("Nothing here yet.")}</p>;
+  let panel: ReactNode = <p>{view === "review" || view === "ads" ? t("Nothing is waiting for you.") : view === "ready" ? t("Nothing is waiting to be sent. Messages appear here once they are approved.") : t("Nothing here yet.")}</p>;
   if (view === "calls" && leadId) panel = <CallSection key={leadId} leadId={leadId} requested={typeof query.call === "string" ? query.call : callers.requests.find((r) => r.lead_id === leadId)?.language ?? (callers.requests.some((r) => r.lead_id === leadId) ? "asked" : undefined)} />;
   else if (draft) panel = <Review t={t} group={draft.group} item={draft.item} next={next ?? others[0]} link={link} nextCompany={others.find((r) => r.lead_id !== draft.group.lead_id)} position={{ n: index + 1, all: rows.length }} />;
+  else if (ad) panel = <ReviewAd t={t} waiting={ad} next={next ?? others[0]} link={link} position={{ n: index + 1, all: rows.length }} />;
   else if (shown) panel = <Decided t={t} item={shown} />;
 
+  const tab = (v: View) => <Link key={v} href={`/messages?view=${v}`} aria-current={v === view ? "page" : undefined}>{t(VIEWS[v])}{counts[v] > 0 && <span> {counts[v]}</span>}</Link>;
   return (
     <main className={css.page}>
       <SyncEvents />
       <h1>{t("Messages")}</h1>
-      <nav className={css.tabs} aria-label={t("Kind of message")}>
-        {(Object.keys(VIEWS) as View[]).filter((v) => v !== "changes" || counts.changes > 0 || view === v).map((v) => (
-          <Link key={v} href={`/messages?view=${v}`} aria-current={v === view ? "page" : undefined}>{t(VIEWS[v])}{counts[v] > 0 && <span> {counts[v]}</span>}</Link>
-        ))}
-      </nav>
+      <div className={css.kinds}>
+        <nav className={css.tabs} aria-label={t("Kind of message")}>{(Object.keys(VIEWS) as View[]).filter((v) => v !== "ads" && (v !== "changes" || counts.changes > 0 || view === v)).map(tab)}</nav>
+        <nav className={css.tabs} aria-label={t("Ads to review")}>{tab("ads")}</nav>
+      </div>
       {view === "review" && hidden > 0 && <p className={css.muted}>{t("Hidden because the company is on the do-not-contact list: {n}", { n: hidden })} <Link className="button small" href="/b0_console/do-not-contact">{t("Do-not-contact list")}</Link></p>}
       <Keys next={next && link(next)} before={before && link(before)} />
       <div className={css.columns} data-open={wanted ? true : undefined}>
         <nav className={css.list} aria-label={t(VIEWS[view])}>
           {rows.length === 0 && <p className={css.muted}>{t("The list is empty.")}</p>}
-          {view !== "calls" && <Companies key={view} companies={companies} current={current?.id} own={leadId ?? current?.company} opened={!!wanted} />}
-          {view === "calls" && rows.map((r) => (
+          {view !== "calls" && view !== "ads" && <Companies key={view} companies={companies} current={current?.id} own={leadId ?? current?.company} opened={!!wanted} />}
+          {(view === "calls" || view === "ads") && rows.map((r) => (
             <div key={r.id}>
               {r.heading && <h2>{r.heading}</h2>}
               <Link href={link(r)} scroll={false} aria-current={r === current ? "true" : undefined}>
@@ -126,8 +133,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           {(shown || (view === "calls" && leadId)) && <Suspense><Title leadId={leadId!} /></Suspense>}
           {panel}
         </div>
-        <aside className={css.side} aria-label={t("About the company")}>
+        <aside className={css.side} aria-label={ad ? t("About the ad") : t("About the company")}>
           {draft && ["message", "connection_note"].includes(draft.item.subject_type) && <Reasons reasons={draft.item.reasons} />}
+          {ad && <AboutAd t={t} ad={ad.ad} />}
           {leadId && <Suspense key={leadId} fallback={<p>{t("Loading…")}</p>}><Company leadId={leadId} /></Suspense>}
         </aside>
       </div>
@@ -164,6 +172,43 @@ async function Review({ t, group, item, next, nextCompany, link, position }: {
         company={group.lead_id && group.items.length > 1 ? { ids: group.items.map((i) => i.id), next: nextCompany ? link(nextCompany) : "/messages" } : null} />
       <p className={css.muted}>{/\(phone\)$/.test(item.title) ? t("This is the plan for the AI call. Once approved, the call waits under Calls. Nobody is called.") : t("Approving unlocks a draft. It does not send anything.")}</p>
     </>
+  );
+}
+
+const platform = (ad: WaitingAd["ad"]) => (ad.platform === "meta" ? "Meta" : "LinkedIn");
+
+/** The ad as people would see it, with the decision right below. */
+function ReviewAd({ t, waiting: { item, ad }, next, link, position }: { t: T; waiting: WaitingAd; next?: Row; link: (row: Row) => string; position: { n: number; all: number } }) {
+  return (
+    <>
+      <h2 className={css.title}>{ad.hook}</h2>
+      <div className={css.card} key={item.id}>
+        <div className={css.ad}>
+          <Viewer slides={slidesOf(ad)} />
+          <div>
+            <p className={css.text}>{ad.copy.primary_text}</p>
+            <p><strong>{ad.copy.headline}</strong> · {t("button: {text}", { text: ad.copy.cta })}</p>
+          </div>
+        </div>
+      </div>
+      <Decide key={`decide-${item.id}`} id={item.id} next={next ? link(next) : "/messages?view=ads"} position={t("{n} of {all}", position)} company={null} />
+      <p className={css.muted}>{t("Approving an ad does not publish it.")}</p>
+    </>
+  );
+}
+
+function AboutAd({ t, ad }: { t: T; ad: WaitingAd["ad"] }) {
+  return (
+    <section className={css.card}>
+      <h2>{t("Ad")}</h2>
+      <dl>
+        <div><dt>{t("Angle")}</dt><dd>{t.stored(ad.angle_label)}</dd></div>
+        <div><dt>{t("Reader")}</dt><dd>{t.stored(ad.persona_label)}</dd></div>
+        <div><dt>{t("Format")}</dt><dd>{t(FORMATS[ad.format])}, {platform(ad)}</dd></div>
+        <div><dt>{t("Quality check")}</dt><dd>{ad.qc_status === "passed" ? <span className={css.good}>{t("Passed the check")}</span> : <span className={css.bad}>{t("Not passed")}</span>}</dd></div>
+      </dl>
+      <div className="actions"><Link className="button small" href={`/b3_creative/${ad.key}`}>{t("Open in the creative engine")}</Link></div>
+    </section>
   );
 }
 
