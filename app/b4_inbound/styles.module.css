@@ -18,7 +18,7 @@
 .intro { font-size: 1.15rem; max-width: 40rem; margin: 1rem 0 2rem; }
 
 .calculator { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
-.inputs { display: grid; gap: 1.75rem; padding-top: 1.5rem; }
+.inputs { display: grid; gap: 1.75rem; padding-top: 1.5rem; position: sticky; top: 0; }
 .result { background: var(--panel); border-radius: 1rem; padding: clamp(1.1rem, 3vw, 2rem); }
 
 .field { display: grid; gap: 0.35rem; font-weight: 600; align-content: end; }
@@ -36,9 +36,11 @@
 .days input:focus-visible + span { outline: 3px solid var(--free); outline-offset: 2px; }
 
 .slider, .sliderLarge { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.25rem 1rem; font-weight: 600; }
-.slider input, .sliderLarge input, .slider small { grid-column: 1 / -1; }
-.slider input, .sliderLarge input { width: 100%; height: 1.75rem; margin: 0; accent-color: var(--ink); }
+.slider input[type="range"], .sliderLarge input, .slider small { grid-column: 1 / -1; }
+.slider input[type="range"], .sliderLarge input { width: 100%; height: 1.75rem; margin: 0; accent-color: var(--ink); }
 .slider small { font-weight: 400; color: var(--soft); }
+.slider .exact { font: inherit; color: inherit; width: 6.5rem; min-height: 2.75rem; padding: 0.3rem 0.6rem; text-align: right; background: #fff; border: 1px solid #7d8d82; border-radius: 0.5rem; }
+.live { display: none; }
 .sliderLarge output { font-size: 1.75rem; line-height: 1; }
 
 .presets { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
@@ -52,8 +54,17 @@
 .site [data-part="free"] { background: var(--free); }
 .site [data-part="taxed"] { background: var(--taxed); }
 .legend { display: grid; gap: 0.2rem; margin-top: 0.75rem !important; }
-.legend div { display: flex; justify-content: space-between; gap: 1rem; }
+.legend div { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .legend i { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 0.2rem; margin-right: 0.5rem; }
+
+.info summary { cursor: pointer; list-style: none; padding: 0.15rem 0; }
+.info summary::-webkit-details-marker { display: none; }
+.info summary b {
+  display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; margin-left: 0.4rem; border: 1.5px solid currentColor;
+  border-radius: 50%; font-size: 0.8rem; line-height: 1; color: var(--soft);
+}
+.info summary:hover b, .info[open] summary b { background: var(--ink); border-color: var(--ink); color: #fff; }
+.info p { margin: 0.25rem 0 0.6rem; max-width: 32rem; font-size: 0.9rem; line-height: 1.45; color: var(--soft); }
 
 .verdict { min-height: 3em; margin: 0.75rem 0 1.25rem; }
 .total { border-top: 1px solid var(--line); padding-top: 1.25rem; margin: 0; }
@@ -62,6 +73,12 @@
 .figures div { display: flex; flex-direction: column; }
 .figures dd { font-size: 1.25rem; font-weight: 700; }
 .figures dt { color: var(--soft); line-height: 1.3; }
+
+.saving { background: var(--ground); border-radius: 0.75rem; padding: 1rem 1.1rem; }
+.saving > strong { display: block; font-size: clamp(1.75rem, 5vw, 2.25rem); line-height: 1.1; letter-spacing: -0.02em; }
+.handOff { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-top: 1.25rem; }
+.handOff p { margin: 0; flex: 1 1 15rem; }
+.handOff b { display: block; }
 
 .assumptions { margin: 1.5rem 0 3rem; }
 .assumptions summary { cursor: pointer; font-weight: 600; padding: 0.5rem 0; }
@@ -118,7 +135,10 @@
 
 @media (max-width: 48rem) {
   .calculator, .formSection, .columns { grid-template-columns: minmax(0, 1fr); }
-  .inputs { padding-top: 0; }
+  .inputs { padding-top: 0; position: static; }
+  /* On a phone the result sits below the inputs, so the monthly cost stays in view while someone moves the sliders. */
+  .live { display: block; position: sticky; bottom: 0.5rem; z-index: 1; margin: 0; padding: 0.7rem 1rem; border-radius: 0.75rem; background: var(--ink); color: #fff; }
+  .live strong { font-size: 1.35rem; }
   .print { float: none; margin: 0 0 1rem; }
 }
 @media (max-width: 30rem) { .formSection form { grid-template-columns: minmax(0, 1fr); } }
