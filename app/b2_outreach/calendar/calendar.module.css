@@ -8,6 +8,8 @@
 .page [data-state="booked"] { background: var(--lime); color: var(--green-dark); font-weight: 500; }
 .page [data-state="taken"] { background: var(--wait); color: var(--wait-ink); }
 .page [data-state="outside"] { background: var(--mist); color: var(--muted); }
+.pages { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; align-items: center; justify-content: space-between; margin-top: 1.5rem; scroll-margin-top: 1rem; }
+.pages h2 { margin: 0; font-size: 1.15rem; }
 .week { composes: card from global; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.8rem; }
 .day h2 { margin: 0 0 0.6rem; font-size: 1rem; }
 .day ul { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }

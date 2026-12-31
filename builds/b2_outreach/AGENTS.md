@@ -31,7 +31,7 @@ A campaign may set `time_zone` (default `Europe/Berlin`) and `state` (such as `"
 
 ## Connecting a phone service later
 
-Recommended on 2026-12-29: Retell AI (paid per minute, no monthly fee, data processed in the US), or fonio if the data has to stay in the EU. Nothing is connected.
+Decided on 2026-12-31: calls stay simulated, and call data has to stay in the EU. Candidate for later: Famulor (EUR 49 a month; select its EU region). Retell AI is out, because it processes data in the US. Nothing is connected.
 
 1. Change `SPEC.md` rule 6 with the project owner. Advertising calls by a machine need express consent, also between businesses (UWG §7), so `startCall` must refuse a person without a recorded consent to `phone`.
 2. Add a `CallProvider` with `dial` in `providers.ts` and choose it with `providers.call.adapter`. `callPrompt()` gives it the same rules, facts and plan as the browser call.

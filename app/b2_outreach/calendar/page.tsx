@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getT } from "@/app/language/server";
-import { calendarWeeks, loadAvailability, type Cell, type Entry } from "@/builds/b2_outreach/availability";
+import { calendarWeeks, firstMonday, loadAvailability, type Cell, type Entry } from "@/builds/b2_outreach/availability";
 import { loadSettings, sql } from "@/builds/b2_outreach/context";
 import { requireStaff } from "@/shared/require-staff";
 import css from "./calendar.module.css";
 
+const PAGES = 13; // a year ahead
+
 export const dynamic = "force-dynamic";
 export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getT())("Calendar") });
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ campaign?: string; page?: string }> }) {
   await requireStaff();
-  const [t, { campaign: wanted }] = await Promise.all([getT(), searchParams]);
+  const [t, { campaign: wanted, page: asked }] = await Promise.all([getT(), searchParams]);
   const campaigns = await sql()<{ id: string; key: string; city: string }[]>`
     select id, key, city from core.campaign c where active
      order by exists (select 1 from core.lead where campaign_id = c.id) desc, coalesce(config->>'is_sample', 'false'), created_at desc`;
@@ -19,9 +21,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   if (!campaign) return <main><h1>{t("Calendar")}</h1><p>{t("There is no active campaign yet.")}</p></main>;
   const settings = await loadSettings(campaign.id);
   const now = new Date();
-  const availability = await loadAvailability(settings, now);
-  const weeks = calendarWeeks(settings, availability, now);
-  const { source, failed, free, entries } = availability;
+  const page = Math.min(Math.max(Math.trunc(Number(asked)) || 1, 1), PAGES);
+  const availability = await loadAvailability(settings, now, new Date(`${firstMonday(settings.timeZone, page + 1, now)}T00:00:00Z`));
+  const weeks = calendarWeeks(settings, availability, now, page);
+  const { source, failed, offered, free, entries } = availability;
+  const lastOffered = offered.length ? new Date(offered.at(-1)!).toLocaleDateString("en-CA", { timeZone: settings.timeZone }) : null;
+  const to = (n: number) => `/b2_outreach/calendar?campaign=${campaign.key}${n > 1 ? `&page=${n}` : ""}#weeks`;
+  const full = (date: string) => t.date(new Date(`${date}T12:00:00Z`), { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
   const day = (date: string, long = false) => t.date(new Date(`${date}T12:00:00Z`), { timeZone: "UTC", weekday: long ? "long" : "short", day: "numeric", month: long ? "long" : "short" });
   const when = (date: Date) => t.date(date, { timeZone: settings.timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const NAMES = { free: t("Free"), taken: t("Busy"), booked: t("Booked"), outside: t("Not offered") } satisfies Record<Cell["state"], string>;
@@ -52,13 +58,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
         <li><span data-state="outside">{NAMES.outside}</span> {t("too soon or too far ahead")}</li>
       </ul>
 
+      {lastOffered && <p>{t("The agent offers times up to {date}. This moves on by itself every working day. A later wish is noted for a colleague to confirm.", { date: day(lastOffered, true) })}</p>}
+      <nav id="weeks" className={css.pages} aria-label={t("Weeks")}>
+        <h2 aria-live="polite">{t("{from} to {to}", { from: full(weeks[0][0].date), to: full(weeks.at(-1)![4].date) })}</h2>
+        <div className="actions">
+          {page > 1 && <Link className="button" href={to(1)}>{t("This week")}</Link>}
+          {page > 1 && <Link className="button" href={to(page - 1)}>{t("Previous weeks")}</Link>}
+          {page < PAGES && <Link className="button" href={to(page + 1)}>{t("Next weeks")}</Link>}
+        </div>
+      </nav>
       {weeks.map((week) => (
         <section key={week[0].date} className={css.week} aria-label={t("Week of {date}", { date: day(week[0].date, true) })}>
           {week.map((d) => (
             <div key={d.date} className={css.day}>
               <h2>{day(d.date)}</h2>
               {d.closed && !d.cells.some((c) => c.entry) ? <p className={css.closed}>{t("Closed")}<small>{t.stored(d.closed)}</small></p>
-                : d.cells.every((c) => c.state === "outside") ? <p className={css.closed}>{NAMES.outside}</p> : (
+                : d.cells.every((c) => c.state === "outside") ? <p className={css.closed}>{lastOffered && d.date > lastOffered ? t("Not open yet") : NAMES.outside}</p> : (
                 <ul>
                   {d.cells.map((c) => (
                     <li key={c.time} data-state={c.state}>

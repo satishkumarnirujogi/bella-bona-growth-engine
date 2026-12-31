@@ -10,8 +10,11 @@ type Rules = { outreach: Pick<Outreach, "calendar">; providers: ProviderSetting;
 export type Entry = { id: string; lead_id: string; company_name: string; kind: "tasting" | "demo"; status: "open" | "booked"; starts_at: Date };
 export type Availability = { offered: string[]; free: string[]; busy: Busy[]; entries: Entry[]; source: "google" | "simulated"; failed: boolean };
 
-/** The one answer to "when are we free?", for the AI caller and for the Calendar page: our rules, less what is in Google, less what is booked here. */
-export async function loadAvailability({ outreach, providers, timeZone, state }: Rules, now = new Date()): Promise<Availability> {
+/**
+ * The one answer to "when are we free?", for the AI caller and for the Calendar page: our rules, less what is in Google, less what is booked here.
+ * Busy times are read up to the last time on offer, or up to `until` if that is later.
+ */
+export async function loadAvailability({ outreach, providers, timeZone, state }: Rules, now = new Date(), until = now): Promise<Availability> {
   const { minutes } = outreach.calendar;
   const offered = offerSlots(timeZone, outreach.calendar, state, now);
   const entries = await sql()<Entry[]>`
@@ -21,7 +24,8 @@ export async function loadAvailability({ outreach, providers, timeZone, state }:
   let busy: Busy[] = [], source: Availability["source"] = "simulated", failed = false;
   try {
     const calendar = await calendarProvider(providers, timeZone);
-    if (calendar && offered.length) busy = await calendar.busy(now, new Date(Date.parse(offered.at(-1)!) + minutes * 60_000));
+    const end = Math.max(until.getTime(), offered.length ? Date.parse(offered.at(-1)!) + minutes * 60_000 : 0);
+    if (calendar && end > now.getTime()) busy = await calendar.busy(now, new Date(end));
     if (calendar) source = "google";
   } catch (error) {
     failed = true;
@@ -34,15 +38,20 @@ export async function loadAvailability({ outreach, providers, timeZone, state }:
 export type Cell = { time: string; state: "free" | "taken" | "outside" | "booked"; entry?: Entry };
 export type Day = { date: string; closed: string | null; cells: Cell[] };
 
-/** Monday to Friday, from this week to the last day on offer. A day that is closed has no cells. */
-export function calendarWeeks({ outreach: { calendar }, timeZone, state }: Rules, { offered, free, busy, entries }: Availability, now = new Date()): Day[][] {
-  const day = (at: Date) => at.toLocaleDateString("en-CA", { timeZone });
-  const today = day(now), last = offered.length ? day(new Date(offered.at(-1)!)) : today;
-  const weeks: Day[][] = [];
-  const monday = addDays(today, -((weekday(today) + 6) % 7));
-  for (let start = monday; start <= last; start = addDays(start, 7)) {
-    if (addDays(start, 4) < today) continue; // on a weekend, this week is over
-    weeks.push([0, 1, 2, 3, 4].map((i) => {
+export const WEEKS = 4; // on one page
+
+/** The Monday on which a page of the calendar starts. Page 1 starts with this week, or on a weekend with the next one. */
+export function firstMonday(timeZone: string, page = 1, now = new Date()): string {
+  const today = now.toLocaleDateString("en-CA", { timeZone }), past = (weekday(today) + 6) % 7;
+  return addDays(today, (past > 4 ? 7 : 0) - past + (page - 1) * WEEKS * 7);
+}
+
+/** Monday to Friday, for one page of weeks. */
+export function calendarWeeks({ outreach: { calendar }, timeZone, state }: Rules, { free, busy, entries }: Availability, now = new Date(), page = 1): Day[][] {
+  const monday = firstMonday(timeZone, page, now);
+  return Array.from({ length: WEEKS }, (_, week) => {
+    const start = addDays(monday, week * 7);
+    return [0, 1, 2, 3, 4].map((i) => {
       const date = addDays(start, i);
       return {
         date, closed: reasonClosed(date, calendar, state),
@@ -54,7 +63,6 @@ export function calendarWeeks({ outreach: { calendar }, timeZone, state }: Rules
           return { time, state: free.includes(slot) ? "free" : "outside" };
         }),
       };
-    }));
-  }
-  return weeks;
+    });
+  });
 }

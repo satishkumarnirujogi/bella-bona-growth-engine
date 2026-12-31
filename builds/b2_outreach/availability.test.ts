@@ -7,7 +7,7 @@ const base = "localhost:5432/bb_scratch";
 process.env.DATABASE_URL_B2_OUTREACH ??= `postgresql://b2_outreach:local@${base}`;
 const owner = postgres(process.env.DATABASE_URL_OWNER ?? `postgresql://bb_owner:local@${base}`, { max: 1 });
 const { db } = await import("@/shared/db");
-const { calendarWeeks, loadAvailability } = await import("./availability");
+const { calendarWeeks, firstMonday, loadAvailability } = await import("./availability");
 const { book, cancelBooking } = await import("./booking");
 const { callPrompt } = await import("./call");
 const { loadLead, loadSettings, pickPersona } = await import("./context");
@@ -70,4 +70,11 @@ test("weeks show closed days with the reason, and Google's busy times", async ()
   assert.match(epiphany!.closed!, /Epiphany/);
   const thursday = weeks.flat().find((d) => d.date === "2027-01-07")!;
   assert.deepEqual(thursday.cells.slice(0, 3).map((c) => c.state), ["taken", "taken", "free"]);
+
+  // Later pages follow without a gap and show what is busy there, although nothing is offered yet.
+  const later = [{ eventId: "h", start: new Date("2027-02-03T09:00:00Z"), end: new Date("2027-02-03T10:00:00Z") }];
+  const second = calendarWeeks(settings, { offered, free: offered, busy: later, entries: [], source: "google", failed: false }, now, 2);
+  assert.deepEqual([weeks.at(-1)![0].date, second[0][0].date], ["2027-01-18", "2027-01-25"]);
+  assert.deepEqual(second.flat().find((d) => d.date === "2027-02-03")!.cells.slice(0, 2).map((c) => c.state), ["taken", "outside"]);
+  assert.equal(firstMonday("Europe/Berlin", 1, new Date("2027-01-02T12:00:00Z")), "2027-01-04", "on a Saturday, this week is over");
 });
